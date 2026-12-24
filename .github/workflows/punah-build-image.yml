@@ -41,13 +41,15 @@ jobs:
           echo "$CHANGED_FILES"
 
           VIOLATIONS=0
+          PATTERN='@license[[:space:]]+Enterprise'
           while IFS= read -r file; do
             [ -z "$file" ] && continue
-            if [ -f "$file" ] && grep -q "@license Enterprise" "$file"; then
-              echo "CLEAN-ROOM VIOLATION (HEAD): $file contains @license Enterprise"
+            [ "$file" = ".github/workflows/punah-build-image.yml" ] && continue
+            if [ -f "$file" ] && grep -Eq "$PATTERN" "$file"; then
+              echo "CLEAN-ROOM VIOLATION (HEAD): $file contains Enterprise license marker"
               VIOLATIONS=$((VIOLATIONS + 1))
-            elif git show "$BASE_REF:$file" 2>/dev/null | grep -q "@license Enterprise"; then
-              echo "CLEAN-ROOM VIOLATION (BASE): $file contained @license Enterprise"
+            elif git show "$BASE_REF:$file" 2>/dev/null | grep -Eq "$PATTERN"; then
+              echo "CLEAN-ROOM VIOLATION (BASE): $file contained Enterprise license marker"
               VIOLATIONS=$((VIOLATIONS + 1))
             fi
           done <<< "$CHANGED_FILES"
