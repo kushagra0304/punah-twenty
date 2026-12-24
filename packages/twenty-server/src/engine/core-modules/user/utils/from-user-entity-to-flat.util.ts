@@ -11,6 +11,8 @@ export const fromUserEntityToFlat = (entity: UserEntity): FlatUser => ({
   canImpersonate: entity.canImpersonate,
   canAccessFullAdminPanel: entity.canAccessFullAdminPanel,
   locale: entity.locale,
+  punahUserId: entity.punahUserId ?? null,
+  punahCredentialVersion: entity.punahCredentialVersion ?? null,
   createdAt: entity.createdAt.toISOString(),
   updatedAt: entity.updatedAt.toISOString(),
   deletedAt: entity.deletedAt?.toISOString(),

@@ -93,6 +93,12 @@ export class UserEntity {
   @Column({ nullable: false, default: SOURCE_LOCALE, type: 'varchar' })
   locale: keyof typeof APP_LOCALES;
 
+  @Column({ type: 'uuid', nullable: true })
+  punahUserId: string | null;
+
+  @Column({ type: 'integer', nullable: true })
+  punahCredentialVersion: number | null;
+
   @OneToMany(() => AppTokenEntity, (appToken) => appToken.user, {
     cascade: true,
   })

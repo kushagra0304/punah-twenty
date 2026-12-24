@@ -30,6 +30,7 @@ export type ClientConfig = {
   isMicrosoftCalendarEnabled: boolean;
   isMicrosoftMessagingEnabled: boolean;
   isMultiWorkspaceEnabled: boolean;
+  isPunahSharedHostMode?: boolean;
   isImapSmtpCaldavEnabled: boolean;
   isEmailGroupEnabled: boolean;
   isEmailingDomainsEnabled: boolean;

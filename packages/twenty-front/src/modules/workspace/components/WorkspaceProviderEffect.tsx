@@ -1,4 +1,5 @@
 import { isMultiWorkspaceEnabledState } from '@/client-config/states/isMultiWorkspaceEnabledState';
+import { isPunahSharedHostModeState } from '@/client-config/states/isPunahSharedHostModeState';
 import { useReadWorkspaceUrlFromCurrentLocation } from '@/domain-manager/hooks/useReadWorkspaceUrlFromCurrentLocation';
 import { useRedirectToWorkspaceDomain } from '@/domain-manager/hooks/useRedirectToWorkspaceDomain';
 import { lastAuthenticatedWorkspaceDomainState } from '@/domain-manager/states/lastAuthenticatedWorkspaceDomainState';
@@ -30,6 +31,7 @@ export const WorkspaceProviderEffect = () => {
   const isMultiWorkspaceEnabled = useAtomStateValue(
     isMultiWorkspaceEnabledState,
   );
+  const isPunahSharedHostMode = useAtomStateValue(isPunahSharedHostModeState);
 
   const { initializeQueryParamState } = useInitializeQueryParamState();
 
@@ -42,6 +44,10 @@ export const WorkspaceProviderEffect = () => {
   );
 
   useEffect(() => {
+    if (isPunahSharedHostMode) {
+      return;
+    }
+
     if (
       isMultiWorkspaceEnabled &&
       isDefined(getPublicWorkspaceData) &&
@@ -56,6 +62,7 @@ export const WorkspaceProviderEffect = () => {
       );
     }
   }, [
+    isPunahSharedHostMode,
     isMultiWorkspaceEnabled,
     redirectToWorkspaceDomain,
     getPublicWorkspaceData,
@@ -64,6 +71,10 @@ export const WorkspaceProviderEffect = () => {
   ]);
 
   useEffect(() => {
+    if (isPunahSharedHostMode) {
+      return;
+    }
+
     if (
       isMultiWorkspaceEnabled &&
       isDefaultDomain &&
@@ -79,6 +90,7 @@ export const WorkspaceProviderEffect = () => {
       );
     }
   }, [
+    isPunahSharedHostMode,
     isMultiWorkspaceEnabled,
     isDefaultDomain,
     lastAuthenticatedWorkspaceDomain,

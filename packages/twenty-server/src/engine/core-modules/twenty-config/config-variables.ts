@@ -1508,6 +1508,44 @@ export class ConfigVariables {
   IS_MULTIWORKSPACE_ENABLED = false;
 
   @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.SERVER_CONFIG,
+    description:
+      'Enable Punah shared-host multi-workspace mode (multiple customer workspaces per crm.<domain> host)',
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  PUNAH_SHARED_HOST_MODE = false;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.SERVER_CONFIG,
+    description:
+      'Internal origin for Punah Platform server-to-server SSO and entitlement verification',
+    type: ConfigVariableType.STRING,
+  })
+  @IsOptional()
+  PUNAH_PLATFORM_INTERNAL_ORIGIN?: string;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.SERVER_CONFIG,
+    description:
+      'Shared internal API key for Punah Platform server-to-server calls',
+    type: ConfigVariableType.STRING,
+    isSensitive: true,
+  })
+  @IsOptional()
+  PUNAH_INTERNAL_API_KEY?: string;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.SERVER_CONFIG,
+    description:
+      'TTL in seconds for caching Punah live entitlement verification in Redis',
+    type: ConfigVariableType.NUMBER,
+  })
+  @CastToPositiveNumber()
+  @IsOptional()
+  PUNAH_ENTITLEMENT_CACHE_TTL_SECONDS = 45;
+
+  @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.ADVANCED_SETTINGS,
     description:
       'Number of inactive days before sending a deletion warning for workspaces. Used in the workspace deletion cron job to determine when to send warning emails.',

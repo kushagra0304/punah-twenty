@@ -48,6 +48,8 @@ import { JwtModule } from 'src/engine/core-modules/jwt/jwt.module';
 import { KeyValuePairEntity } from 'src/engine/core-modules/key-value-pair/key-value-pair.entity';
 import { MetricsModule } from 'src/engine/core-modules/metrics/metrics.module';
 import { OnboardingModule } from 'src/engine/core-modules/onboarding/onboarding.module';
+import { PunahSsoController } from 'src/engine/core-modules/punah-sso/punah-sso.controller';
+import { PunahSsoService } from 'src/engine/core-modules/punah-sso/punah-sso.service';
 import { SecureHttpClientModule } from 'src/engine/core-modules/secure-http-client/secure-http-client.module';
 import { WorkspaceSSOModule } from 'src/engine/core-modules/sso/sso.module';
 import { WorkspaceSSOIdentityProviderEntity } from 'src/engine/core-modules/sso/workspace-sso-identity-provider.entity';
@@ -136,10 +138,12 @@ import { JwtAuthStrategy } from './strategies/jwt.auth.strategy';
     OAuthPropagatorController,
     SSOAuthController,
     ConnectionProviderOAuthController,
+    PunahSsoController,
   ],
   providers: [
     SignInUpService,
     AuthService,
+    PunahSsoService,
     JwtAuthStrategy,
     SamlAuthStrategy,
     AuthResolver,

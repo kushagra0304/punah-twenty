@@ -1,4 +1,7 @@
+import { tokenPairState } from '@/auth/states/tokenPairState';
+import { isWorkspaceAccessToken } from '@/auth/utils/isWorkspaceAccessToken';
 import { isMultiWorkspaceEnabledState } from '@/client-config/states/isMultiWorkspaceEnabledState';
+import { isPunahSharedHostModeState } from '@/client-config/states/isPunahSharedHostModeState';
 import { useReadDefaultDomainFromConfiguration } from '@/domain-manager/hooks/useReadDefaultDomainFromConfiguration';
 import { domainConfigurationState } from '@/domain-manager/states/domainConfigurationState';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
@@ -10,7 +13,15 @@ export const useIsCurrentLocationOnAWorkspace = () => {
   const isMultiWorkspaceEnabled = useAtomStateValue(
     isMultiWorkspaceEnabledState,
   );
+  const isPunahSharedHostMode = useAtomStateValue(isPunahSharedHostModeState);
+  const tokenPair = useAtomStateValue(tokenPairState);
   const domainConfiguration = useAtomStateValue(domainConfigurationState);
+
+  if (isPunahSharedHostMode) {
+    return {
+      isOnAWorkspace: isWorkspaceAccessToken(tokenPair),
+    };
+  }
 
   if (
     isMultiWorkspaceEnabled &&

@@ -239,6 +239,15 @@ export class WorkspaceEntity {
   @Column({ type: 'varchar', unique: true, nullable: true })
   customDomain: string | null;
 
+  @Column({ type: 'uuid', nullable: true })
+  punahPartnerId: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  punahOwnerUserId: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  punahHostDomain: string | null;
+
   @Field()
   @Column({ default: true })
   isGoogleAuthEnabled: boolean;

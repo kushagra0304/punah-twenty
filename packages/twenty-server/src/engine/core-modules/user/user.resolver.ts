@@ -1,5 +1,12 @@
 import { BadRequestException, UseFilters, UseGuards } from '@nestjs/common';
-import { Args, Mutation, Parent, Query, ResolveField } from '@nestjs/graphql';
+import {
+  Args,
+  Context,
+  Mutation,
+  Parent,
+  Query,
+  ResolveField,
+} from '@nestjs/graphql';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import crypto from 'crypto';
@@ -27,6 +34,8 @@ import {
   OnboardingStepKeys,
 } from 'src/engine/core-modules/onboarding/onboarding.service';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
+import { PunahEntitlementService } from 'src/engine/core-modules/punah-sso/punah-entitlement.service';
+import { PunahPlatformClientService } from 'src/engine/core-modules/punah-sso/punah-platform-client.service';
 import { buildTwoFactorAuthenticationMethodSummary } from 'src/engine/core-modules/two-factor-authentication/utils/two-factor-authentication-method.presenter';
 import { UserWorkspaceEntity } from 'src/engine/core-modules/user-workspace/user-workspace.entity';
 import { UserWorkspaceService } from 'src/engine/core-modules/user-workspace/user-workspace.service';
@@ -96,6 +105,8 @@ export class UserResolver {
     private readonly workspaceMemberTranspiler: WorkspaceMemberTranspiler,
     private readonly userWorkspaceService: UserWorkspaceService,
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
+    private readonly punahPlatformClientService: PunahPlatformClientService,
+    private readonly punahEntitlementService: PunahEntitlementService,
   ) {}
 
   private async getUserWorkspacePermissions({
@@ -584,11 +595,35 @@ export class UserResolver {
   async availableWorkspaces(
     @AuthUser() user: AuthContextUser,
     @AuthProvider() authProvider: AuthProviderEnum,
+    @Context()
+    context: { req?: { headers?: Record<string, string | string[] | undefined> } },
   ): Promise<AvailableWorkspaces> {
-    return this.userWorkspaceService.setLoginTokenToAvailableWorkspacesWhenAuthProviderMatch(
+    let availableWorkspaces =
       await this.userWorkspaceService.findAvailableWorkspacesByEmail(
         user.email,
-      ),
+      );
+
+    if (this.punahEntitlementService.isSharedHostMode()) {
+      const requestHost = this.punahPlatformClientService.extractRequestHost(
+        context?.req,
+      );
+
+      availableWorkspaces = {
+        availableWorkspacesForSignIn:
+          await this.punahEntitlementService.filterWorkspacesForHost(
+            availableWorkspaces.availableWorkspacesForSignIn,
+            requestHost,
+          ),
+        availableWorkspacesForSignUp:
+          await this.punahEntitlementService.filterWorkspacesForHost(
+            availableWorkspaces.availableWorkspacesForSignUp,
+            requestHost,
+          ),
+      };
+    }
+
+    return this.userWorkspaceService.setLoginTokenToAvailableWorkspacesWhenAuthProviderMatch(
+      availableWorkspaces,
       user,
       authProvider,
     );

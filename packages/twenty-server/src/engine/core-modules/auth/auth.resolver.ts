@@ -58,6 +58,8 @@ import { PreventNestToAutoLogGraphqlErrorsFilter } from 'src/engine/core-modules
 import { ResolverValidationPipe } from 'src/engine/core-modules/graphql/pipes/resolver-validation.pipe';
 import { I18nContext } from 'src/engine/core-modules/i18n/types/i18n-context.type';
 import { SSOService } from 'src/engine/core-modules/sso/services/sso.service';
+import { PunahEntitlementService } from 'src/engine/core-modules/punah-sso/punah-entitlement.service';
+import { PunahPlatformClientService } from 'src/engine/core-modules/punah-sso/punah-platform-client.service';
 import { TwoFactorAuthenticationVerificationInput } from 'src/engine/core-modules/two-factor-authentication/dto/two-factor-authentication-verification.input';
 import { TwoFactorAuthenticationExceptionFilter } from 'src/engine/core-modules/two-factor-authentication/two-factor-authentication-exception.filter';
 import { TwoFactorAuthenticationService } from 'src/engine/core-modules/two-factor-authentication/two-factor-authentication.service';
@@ -108,6 +110,10 @@ export class AuthResolver {
     private readonly userWorkspaceRepository: Repository<UserWorkspaceEntity>,
     @InjectRepository(AppTokenEntity)
     private readonly appTokenRepository: Repository<AppTokenEntity>,
+    @InjectRepository(WorkspaceEntity)
+    private readonly workspaceRepository: Repository<WorkspaceEntity>,
+    private readonly punahPlatformClientService: PunahPlatformClientService,
+    private readonly punahEntitlementService: PunahEntitlementService,
     private readonly twoFactorAuthenticationService: TwoFactorAuthenticationService,
     private authService: AuthService,
     private renewTokenService: RenewTokenService,
@@ -164,10 +170,25 @@ export class AuthResolver {
   @UseGuards(PublicEndpointGuard, NoPermissionGuard)
   async findWorkspaceFromInviteHash(
     @Args() workspaceInviteHashValidInput: WorkspaceInviteHashValidInput,
+    @Context()
+    context: { req?: { headers?: Record<string, string | string[] | undefined> } },
   ): Promise<WorkspaceEntity> {
-    return await this.authService.findWorkspaceFromInviteHashOrFail(
+    const workspace = await this.authService.findWorkspaceFromInviteHashOrFail(
       workspaceInviteHashValidInput.inviteHash,
     );
+
+    if (this.punahEntitlementService.isSharedHostMode()) {
+      const requestHost = this.punahPlatformClientService.extractRequestHost(
+        context?.req,
+      );
+
+      await this.punahEntitlementService.assertWorkspaceOwnerEntitledForHost(
+        workspace,
+        requestHost,
+      );
+    }
+
+    return workspace;
   }
 
   @Mutation(() => LoginTokenDTO)
@@ -210,14 +231,35 @@ export class AuthResolver {
   async signIn(
     @Args()
     userCredentials: UserCredentialsInput,
+    @Context()
+    context: { req?: { headers?: Record<string, string | string[] | undefined> } },
   ): Promise<AvailableWorkspacesAndAccessTokensDTO> {
     const user =
       await this.authService.validateLoginWithPassword(userCredentials);
 
-    const availableWorkspaces =
+    let availableWorkspaces =
       await this.userWorkspaceService.findAvailableWorkspacesByEmail(
         user.email,
       );
+
+    if (this.punahEntitlementService.isSharedHostMode()) {
+      const requestHost = this.punahPlatformClientService.extractRequestHost(
+        context?.req,
+      );
+
+      availableWorkspaces = {
+        availableWorkspacesForSignIn:
+          await this.punahEntitlementService.filterWorkspacesForHost(
+            availableWorkspaces.availableWorkspacesForSignIn,
+            requestHost,
+          ),
+        availableWorkspacesForSignUp:
+          await this.punahEntitlementService.filterWorkspacesForHost(
+            availableWorkspaces.availableWorkspacesForSignUp,
+            requestHost,
+          ),
+      };
+    }
 
     return {
       availableWorkspaces:
@@ -349,24 +391,21 @@ export class AuthResolver {
     @Args()
     twoFactorAuthenticationVerificationInput: TwoFactorAuthenticationVerificationInput,
     @Args('origin') origin: string,
+    @Context()
+    context: { req?: { headers?: Record<string, string | string[] | undefined> } },
   ): Promise<AuthTokens> {
-    const { sub: email, authProvider } =
-      await this.loginTokenService.verifyLoginToken(
-        twoFactorAuthenticationVerificationInput.loginToken,
-      );
+    const {
+      sub: email,
+      authProvider,
+      workspaceId,
+    } = await this.loginTokenService.verifyLoginToken(
+      twoFactorAuthenticationVerificationInput.loginToken,
+    );
 
-    const workspace =
-      await this.workspaceDomainsService.getWorkspaceByOriginOrDefaultWorkspace(
-        origin,
-      );
-
-    assertIsDefinedOrThrow(
-      workspace,
-
-      new AuthException(
-        'Workspace not found',
-        AuthExceptionCode.WORKSPACE_NOT_FOUND,
-      ),
+    const workspace = await this.validateWorkspaceAccess(
+      origin,
+      workspaceId,
+      context?.req,
     );
 
     const user = await this.userService.findUserByEmailOrThrow(email);
@@ -386,6 +425,13 @@ export class AuthResolver {
   async signUp(
     @Args() signUpInput: UserCredentialsInput,
   ): Promise<AvailableWorkspacesAndAccessTokensDTO> {
+    if (this.punahEntitlementService.isSharedHostMode()) {
+      throw new AuthException(
+        'Self-serve sign-up is disabled. Use your workspace invite link or sign in via your App Portal.',
+        AuthExceptionCode.SIGNUP_DISABLED,
+      );
+    }
+
     const user = await this.signInUpService.signUpWithoutWorkspace(
       {
         email: signUpInput.email,
@@ -439,12 +485,32 @@ export class AuthResolver {
   async signUpInWorkspace(
     @Args() signUpInput: SignUpInput,
     @AuthProvider() authProvider: AuthProviderEnum,
+    @Context()
+    context: { req?: { headers?: Record<string, string | string[] | undefined> } },
   ): Promise<SignUpDTO> {
     const currentWorkspace = await this.authService.findWorkspaceForSignInUp({
       workspaceInviteHash: signUpInput.workspaceInviteHash,
       authProvider: AuthProviderEnum.Password,
       workspaceId: signUpInput.workspaceId,
     });
+
+    if (this.punahEntitlementService.isSharedHostMode()) {
+      if (!currentWorkspace || !signUpInput.workspaceInviteHash) {
+        throw new AuthException(
+          'An invite link from your workspace admin is required to join.',
+          AuthExceptionCode.FORBIDDEN_EXCEPTION,
+        );
+      }
+
+      const requestHost = this.punahPlatformClientService.extractRequestHost(
+        context?.req,
+      );
+
+      await this.punahEntitlementService.assertWorkspaceOwnerEntitledForHost(
+        currentWorkspace,
+        requestHost,
+      );
+    }
 
     const invitation =
       currentWorkspace && signUpInput.workspacePersonalInviteToken
@@ -514,6 +580,13 @@ export class AuthResolver {
     @AuthUser() currentUser: AuthContextUser,
     @AuthProvider() authProvider: AuthProviderEnum,
   ): Promise<SignUpDTO> {
+    if (this.punahEntitlementService.isSharedHostMode()) {
+      throw new AuthException(
+        'New workspaces are provisioned through your App Portal.',
+        AuthExceptionCode.FORBIDDEN_EXCEPTION,
+      );
+    }
+
     const fullUser = await this.userService.findUserByIdOrThrow(currentUser.id);
 
     const { user, workspace } = await this.signInUpService.signUpOnNewWorkspace(
@@ -564,6 +637,8 @@ export class AuthResolver {
   async getAuthTokensFromLoginToken(
     @Args() getAuthTokensFromLoginTokenInput: GetAuthTokensFromLoginTokenInput,
     @Args('origin') origin: string,
+    @Context()
+    context: { req?: { headers?: Record<string, string | string[] | undefined> } },
   ): Promise<AuthTokens> {
     const tokenPayload = await this.validateAndDecodeLoginToken(
       getAuthTokensFromLoginTokenInput.loginToken,
@@ -572,6 +647,7 @@ export class AuthResolver {
     const workspace = await this.validateWorkspaceAccess(
       origin,
       tokenPayload.workspaceId,
+      context?.req,
     );
 
     const { user, userWorkspace } = await this.validateUserAccess(
@@ -621,7 +697,35 @@ export class AuthResolver {
   private async validateWorkspaceAccess(
     origin: string,
     tokenWorkspaceId: string,
+    req?: { headers?: Record<string, string | string[] | undefined> },
   ): Promise<WorkspaceEntity> {
+    if (this.punahEntitlementService.isSharedHostMode()) {
+      const workspace = await this.workspaceRepository.findOne({
+        where: { id: tokenWorkspaceId },
+      });
+
+      assertIsDefinedOrThrow(
+        workspace,
+        new AuthException(
+          'Workspace not found',
+          AuthExceptionCode.WORKSPACE_NOT_FOUND,
+        ),
+      );
+
+      const requestHost =
+        this.punahPlatformClientService.extractHostFromOriginOrRequest(
+          origin,
+          req,
+        );
+
+      await this.punahEntitlementService.assertWorkspaceOwnerEntitledForHost(
+        workspace,
+        requestHost,
+      );
+
+      return workspace;
+    }
+
     const workspace =
       await this.workspaceDomainsService.getWorkspaceByOriginOrDefaultWorkspace(
         origin,
@@ -806,9 +910,17 @@ export class AuthResolver {
 
   @Mutation(() => AuthTokens)
   @UseGuards(PublicEndpointGuard, NoPermissionGuard)
-  async renewToken(@Args() args: AppTokenInput): Promise<AuthTokens> {
+  async renewToken(
+    @Args() args: AppTokenInput,
+    @Context()
+    context: { req?: { headers?: Record<string, string | string[] | undefined> } },
+  ): Promise<AuthTokens> {
+    const requestHost = this.punahPlatformClientService.extractRequestHost(
+      context?.req,
+    );
     const tokens = await this.renewTokenService.generateTokensFromRefreshToken(
       args.appToken,
+      requestHost,
     );
 
     return { tokens: tokens };

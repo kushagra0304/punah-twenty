@@ -190,7 +190,20 @@ export class WorkspaceDomainsService {
     subdomain,
     customDomain,
     isCustomDomainEnabled,
+    punahHostDomain,
   }: WorkspaceDomainConfig) {
+    if (
+      this.twentyConfigService.get('PUNAH_SHARED_HOST_MODE') &&
+      punahHostDomain
+    ) {
+      const sharedUrl = this.getCustomWorkspaceUrl(punahHostDomain);
+
+      return {
+        customUrl: sharedUrl,
+        subdomainUrl: sharedUrl,
+      };
+    }
+
     return {
       customUrl:
         isCustomDomainEnabled && customDomain

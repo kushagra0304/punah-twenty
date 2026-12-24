@@ -20,16 +20,21 @@ import {
 import { getAvailableWorkspacePathAndSearchParams } from '@/auth/utils/availableWorkspacesUtils';
 import { authProvidersState } from '@/client-config/states/authProvidersState';
 import { isDDLLockedState } from '@/client-config/states/isDDLLockedState';
+import { isPunahSharedHostModeState } from '@/client-config/states/isPunahSharedHostModeState';
+import { punahHostBrandingState } from '@/client-config/states/punahHostBrandingState';
 import { DEFAULT_WORKSPACE_LOGO } from '@/ui/navigation/navigation-drawer/constants/DefaultWorkspaceLogo';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { isNonEmptyString } from '@sniptt/guards';
 import { useContext } from 'react';
+import { useParams } from 'react-router-dom';
 import {
   Avatar,
   HorizontalSeparator,
   IconChevronRight,
+  IconLogin2,
   IconPlus,
 } from 'twenty-ui/display';
+import { MainButton } from 'twenty-ui/input';
 import { ThemeContext, themeCssVariables } from 'twenty-ui/theme-constants';
 import { type AvailableWorkspace } from '~/generated-metadata/graphql';
 import { getWorkspaceUrl } from '~/utils/getWorkspaceUrl';
@@ -120,11 +125,19 @@ const StyledForgotPasswordLinkContainer = styled.div`
   padding-top: ${themeCssVariables.spacing[4]};
 `;
 
+const PunahPortalIcon = () => {
+  const { theme } = useContext(ThemeContext);
+  return <IconLogin2 size={theme.icon.size.md} />;
+};
+
 export const SignInUpGlobalScopeForm = () => {
   const { theme } = useContext(ThemeContext);
   const authProviders = useAtomStateValue(authProvidersState);
   const isDDLLocked = useAtomStateValue(isDDLLockedState);
+  const isPunahSharedHostMode = useAtomStateValue(isPunahSharedHostModeState);
+  const punahHostBranding = useAtomStateValue(punahHostBrandingState);
   const signInUpStep = useAtomStateValue(signInUpStepState);
+  const { workspaceInviteHash } = useParams();
   const { buildWorkspaceUrl } = useBuildWorkspaceUrl();
 
   const { createWorkspace } = useSignUpInNewWorkspace();
@@ -193,7 +206,7 @@ export const SignInUpGlobalScopeForm = () => {
                 </StyledWorkspaceItem>
               </UndecoratedLink>
             ))}
-            {!isDDLLocked && (
+            {!isDDLLocked && !isPunahSharedHostMode && (
               <StyledWorkspaceItem onClick={() => createWorkspace()}>
                 <StyledWorkspaceContent>
                   <StyledWorkspaceLogo>
@@ -213,6 +226,21 @@ export const SignInUpGlobalScopeForm = () => {
       )}
       {signInUpStep !== SignInUpStep.WorkspaceSelection && (
         <StyledOnboardingContentContainer>
+          {isPunahSharedHostMode && !workspaceInviteHash && (
+            <>
+              <MainButton
+                Icon={PunahPortalIcon}
+                title={t`Sign in via App Portal`}
+                onClick={() => {
+                  window.location.assign(
+                    punahHostBranding?.launchUrl ?? '/auth/punah/launch',
+                  );
+                }}
+                fullWidth
+              />
+              <HorizontalSeparator />
+            </>
+          )}
           {authProviders.google && (
             <SignInUpWithGoogle
               action="list-available-workspaces"

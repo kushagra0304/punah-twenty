@@ -1,0 +1,105 @@
+name: Punah Twenty Clean-Room Check & Docker Image
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'punah-*'
+      - 'v*'
+  workflow_dispatch:
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  clean-room-check:
+    name: Verify Zero Enterprise Files Modified
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream baseline tag
+        run: |
+          git fetch --tags origin
+
+      - name: Assert no @license Enterprise files were modified
+        run: |
+          set -euo pipefail
+          BASE_REF="upstream-v2.9.0"
+          if ! git rev-parse --verify "$BASE_REF" >/dev/null 2>&1; then
+            echo "ERROR: Baseline tag $BASE_REF not found"
+            exit 1
+          fi
+
+          CHANGED_FILES=$(git diff --name-only "$BASE_REF"...HEAD)
+          echo "Changed files since $BASE_REF:"
+          echo "$CHANGED_FILES"
+
+          VIOLATIONS=0
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            if [ -f "$file" ] && grep -q "@license Enterprise" "$file"; then
+              echo "CLEAN-ROOM VIOLATION (HEAD): $file contains @license Enterprise"
+              VIOLATIONS=$((VIOLATIONS + 1))
+            elif git show "$BASE_REF:$file" 2>/dev/null | grep -q "@license Enterprise"; then
+              echo "CLEAN-ROOM VIOLATION (BASE): $file contained @license Enterprise"
+              VIOLATIONS=$((VIOLATIONS + 1))
+            fi
+          done <<< "$CHANGED_FILES"
+
+          if [ "$VIOLATIONS" -gt 0 ]; then
+            echo "FAILED: $VIOLATIONS Enterprise file(s) modified."
+            exit 1
+          fi
+          echo "PASSED: Zero @license Enterprise files modified."
+
+  build-and-push:
+    name: Build & Push linux/amd64 Image to GHCR
+    needs: clean-room-check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata for Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-,format=short
+            type=ref,event=tag
+
+      - name: Build and push Twenty image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./packages/twenty-docker/twenty/Dockerfile
+          target: twenty
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=2.9.0-punah.${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

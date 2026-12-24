@@ -3,6 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { msg } from '@lingui/core/macro';
+import { type Request } from 'express';
 import { type SecretOrKeyProvider, Strategy } from 'passport-jwt';
 import { PermissionFlagType } from 'twenty-shared/constants';
 import { assertIsDefinedOrThrow, isDefined } from 'twenty-shared/utils';
@@ -27,6 +28,8 @@ import { type FlatUserWorkspace } from 'src/engine/core-modules/user-workspace/t
 import { CoreEntityCacheService } from 'src/engine/core-entity-cache/services/core-entity-cache.service';
 import { JWT_SUPPORTED_VERIFY_ALGORITHMS } from 'src/engine/core-modules/jwt/constants/jwt-algorithm.constant';
 import { JwtWrapperService } from 'src/engine/core-modules/jwt/services/jwt-wrapper.service';
+import { PunahEntitlementService } from 'src/engine/core-modules/punah-sso/punah-entitlement.service';
+import { PunahPlatformClientService } from 'src/engine/core-modules/punah-sso/punah-platform-client.service';
 import { UserWorkspaceEntity } from 'src/engine/core-modules/user-workspace/user-workspace.entity';
 import { PermissionsService } from 'src/engine/metadata-modules/permissions/permissions.service';
 import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
@@ -40,6 +43,8 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
     private readonly permissionsService: PermissionsService,
     private readonly workspaceCacheService: WorkspaceCacheService,
     private readonly coreEntityCacheService: CoreEntityCacheService,
+    private readonly punahPlatformClientService: PunahPlatformClientService,
+    private readonly punahEntitlementService: PunahEntitlementService,
   ) {
     const secretOrKeyProvider: SecretOrKeyProvider = (
       _request,
@@ -57,11 +62,13 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
       ignoreExpiration: false,
       algorithms: [...JWT_SUPPORTED_VERIFY_ALGORITHMS],
       secretOrKeyProvider,
+      passReqToCallback: true,
     });
   }
 
   private async validateAPIKey(
     payload: ApiKeyTokenJwtPayload,
+    requestHost = '',
   ): Promise<AuthContext> {
     const workspace = await this.coreEntityCacheService.get(
       'workspaceEntity',
@@ -75,6 +82,12 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
         AuthExceptionCode.WORKSPACE_NOT_FOUND,
       ),
     );
+
+    await this.punahEntitlementService.enforceWorkspaceEntitlement({
+      workspace,
+      user: null,
+      requestHost,
+    });
 
     const { apiKeyMap } = await this.workspaceCacheService.getOrRecompute(
       workspace.id,
@@ -102,6 +115,7 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
 
   private async validateAccessToken(
     payload: AccessTokenJwtPayload | PlaygroundTokenJwtPayload,
+    requestHost = '',
   ): Promise<AuthContext> {
     let user: AuthContextUser | null = null;
     let context: AuthContext = {};
@@ -159,6 +173,12 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
     );
 
     user = userContext.user;
+
+    await this.punahEntitlementService.enforceWorkspaceEntitlement({
+      workspace,
+      user,
+      requestHost,
+    });
 
     context = {
       ...context,
@@ -348,7 +368,12 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
 
   private async validateWorkspaceAgnosticToken(
     payload: WorkspaceAgnosticTokenJwtPayload,
+    requestHost = '',
   ): Promise<AuthContext> {
+    if (this.punahEntitlementService.isSharedHostMode()) {
+      await this.punahEntitlementService.resolveActiveHostOrThrow(requestHost);
+    }
+
     const user = await this.coreEntityCacheService.get('user', payload.sub);
 
     assertIsDefinedOrThrow(
@@ -429,8 +454,17 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
     return !payload.type && !('workspaceId' in payload);
   }
 
-  async validate(payload: JwtPayload): Promise<AuthContext> {
-    const context = await this.dispatch(payload);
+  async validate(req: Request, payload: JwtPayload): Promise<AuthContext> {
+    const requestHost = this.punahPlatformClientService.extractRequestHost(req);
+
+    return this.validatePayload(payload, requestHost);
+  }
+
+  async validatePayload(
+    payload: JwtPayload,
+    requestHost = '',
+  ): Promise<AuthContext> {
+    const context = await this.dispatch(payload, requestHost);
 
     return {
       ...context,
@@ -440,24 +474,27 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
     };
   }
 
-  private async dispatch(payload: JwtPayload): Promise<AuthContext> {
+  private async dispatch(
+    payload: JwtPayload,
+    requestHost = '',
+  ): Promise<AuthContext> {
     // Support legacy api keys
     if (
       payload.type === JwtTokenTypeEnum.API_KEY ||
       this.isLegacyApiKeyPayload(payload)
     ) {
-      return await this.validateAPIKey(payload);
+      return await this.validateAPIKey(payload, requestHost);
     }
 
     if (payload.type === JwtTokenTypeEnum.WORKSPACE_AGNOSTIC) {
-      return await this.validateWorkspaceAgnosticToken(payload);
+      return await this.validateWorkspaceAgnosticToken(payload, requestHost);
     }
 
     if (
       payload.type === JwtTokenTypeEnum.ACCESS ||
       payload.type === JwtTokenTypeEnum.PLAYGROUND
     ) {
-      return await this.validateAccessToken(payload);
+      return await this.validateAccessToken(payload, requestHost);
     }
 
     if (payload.type === JwtTokenTypeEnum.APPLICATION_ACCESS) {

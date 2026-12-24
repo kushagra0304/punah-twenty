@@ -41,6 +41,7 @@ import {
 } from '@/auth/utils/availableWorkspacesUtils';
 import { isEmailVerificationRequiredState } from '@/client-config/states/isEmailVerificationRequiredState';
 import { isMultiWorkspaceEnabledState } from '@/client-config/states/isMultiWorkspaceEnabledState';
+import { isPunahSharedHostModeState } from '@/client-config/states/isPunahSharedHostModeState';
 import { useLastAuthenticatedWorkspaceDomain } from '@/domain-manager/hooks/useLastAuthenticatedWorkspaceDomain';
 import { useOrigin } from '@/domain-manager/hooks/useOrigin';
 import { useRedirect } from '@/domain-manager/hooks/useRedirect';
@@ -66,6 +67,7 @@ export const useAuth = () => {
   const isMultiWorkspaceEnabled = useAtomStateValue(
     isMultiWorkspaceEnabledState,
   );
+  const isPunahSharedHostMode = useAtomStateValue(isPunahSharedHostModeState);
   const isEmailVerificationRequired = useAtomStateValue(
     isEmailVerificationRequiredState,
   );
@@ -312,6 +314,12 @@ export const useAuth = () => {
           );
 
           if (availableWorkspacesCount === 0) {
+            if (isPunahSharedHostMode) {
+              store.set(tokenPairState.atom, null);
+              throw new Error(
+                'No active CRM workspace found on this domain. Ask your workspace admin for an invite link or sign in via your App Portal.',
+              );
+            }
             return createWorkspace();
           }
 
@@ -351,6 +359,8 @@ export const useAuth = () => {
       setSearchParams,
       setSignInUpStep,
       createWorkspace,
+      isPunahSharedHostMode,
+      store,
     ],
   );
 
@@ -397,6 +407,8 @@ export const useAuth = () => {
       loadCurrentUser,
       setSignInUpStep,
       createWorkspace,
+      isPunahSharedHostMode,
+      store,
     ],
   );
 

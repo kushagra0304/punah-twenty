@@ -52,6 +52,7 @@ import { MetricsModule } from 'src/engine/core-modules/metrics/metrics.module';
 import { MetricsService } from 'src/engine/core-modules/metrics/metrics.service';
 import { OpenApiModule } from 'src/engine/core-modules/open-api/open-api.module';
 import { PublicDomainModule } from 'src/engine/core-modules/public-domain/public-domain.module';
+import { PunahSsoCoreModule } from 'src/engine/core-modules/punah-sso/punah-sso-core.module';
 import { RedisClientModule } from 'src/engine/core-modules/redis-client/redis-client.module';
 import { RedisClientService } from 'src/engine/core-modules/redis-client/redis-client.service';
 import { SearchModule } from 'src/engine/core-modules/search/search.module';
@@ -113,6 +114,7 @@ import { FileModule } from './file/file.module';
     ApprovedAccessDomainModule,
     EmailingDomainModule,
     PublicDomainModule,
+    PunahSsoCoreModule,
     CloudflareModule,
     DnsManagerModule,
     WorkflowApiModule,

@@ -258,6 +258,9 @@ export class ClientConfig {
   @Field(() => Boolean)
   isMultiWorkspaceEnabled: boolean;
 
+  @Field(() => Boolean, { nullable: true })
+  isPunahSharedHostMode?: boolean;
+
   @Field(() => Boolean)
   isEmailVerificationRequired: boolean;
 

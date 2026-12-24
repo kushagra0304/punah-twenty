@@ -1,6 +1,7 @@
 import { workspacePublicDataState } from '@/auth/states/workspacePublicDataState';
 import { clientConfigApiStatusState } from '@/client-config/states/clientConfigApiStatusState';
 import { isMultiWorkspaceEnabledState } from '@/client-config/states/isMultiWorkspaceEnabledState';
+import { isPunahSharedHostModeState } from '@/client-config/states/isPunahSharedHostModeState';
 import { useIsCurrentLocationOnDefaultDomain } from '@/domain-manager/hooks/useIsCurrentLocationOnDefaultDomain';
 import { useOrigin } from '@/domain-manager/hooks/useOrigin';
 import { useRedirectToDefaultDomain } from '@/domain-manager/hooks/useRedirectToDefaultDomain';
@@ -19,6 +20,7 @@ export const useGetPublicWorkspaceDataByDomain = () => {
   const isMultiWorkspaceEnabled = useAtomStateValue(
     isMultiWorkspaceEnabledState,
   );
+  const isPunahSharedHostMode = useAtomStateValue(isPunahSharedHostModeState);
   const { origin } = useOrigin();
   const setWorkspaceAuthProviders = useSetAtomState(
     workspaceAuthProvidersState,
@@ -38,6 +40,7 @@ export const useGetPublicWorkspaceDataByDomain = () => {
         origin,
       },
       skip:
+        isPunahSharedHostMode ||
         !clientConfigApiStatus.isSaved ||
         (isMultiWorkspaceEnabled && isDefaultDomain) ||
         isDefined(workspacePublicData),

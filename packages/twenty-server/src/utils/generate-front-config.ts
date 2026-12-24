@@ -14,7 +14,9 @@ export function generateFrontConfig(): void {
   // be reached at both http://<external-ip> and http://localhost without a
   // hairpin through the public interface.
   const useAutoUrl =
-    process.env.FRONT_AUTO_BASE_URL === 'true' || !process.env.SERVER_URL;
+    process.env.FRONT_AUTO_BASE_URL === 'true' ||
+    process.env.PUNAH_SHARED_HOST_MODE === 'true' ||
+    !process.env.SERVER_URL;
 
   const envForFront = useAutoUrl
     ? {}

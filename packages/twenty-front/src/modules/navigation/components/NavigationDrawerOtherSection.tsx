@@ -1,9 +1,15 @@
 import { useLingui } from '@lingui/react/macro';
 import { SettingsPath } from 'twenty-shared/types';
-import { IconHelpCircle, IconSettings } from 'twenty-ui/display';
+import {
+  IconArrowLeft,
+  IconHelpCircle,
+  IconSettings,
+} from 'twenty-ui/display';
 import { AnimatedExpandableContainer } from 'twenty-ui/layout';
 
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
+import { isPunahSharedHostModeState } from '@/client-config/states/isPunahSharedHostModeState';
+import { punahHostBrandingState } from '@/client-config/states/punahHostBrandingState';
 import { getDocumentationUrl } from '@/support/utils/getDocumentationUrl';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 
@@ -20,6 +26,8 @@ export const NavigationDrawerOtherSection = () => {
   const { t } = useLingui();
   const navigateSettings = useNavigateSettings();
   const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
+  const isPunahSharedHostMode = useAtomStateValue(isPunahSharedHostModeState);
+  const punahHostBranding = useAtomStateValue(punahHostBrandingState);
 
   const { toggleNavigationSection } = useNavigationSection('Other');
   const isNavigationSectionOpen = useAtomFamilyStateValue(
@@ -52,13 +60,24 @@ export const NavigationDrawerOtherSection = () => {
           Icon={IconSettings}
           onClick={handleSettingsClick}
         />
-        <NavigationDrawerItem
-          label={t`Documentation`}
-          to={getDocumentationUrl({
-            locale: currentWorkspaceMember?.locale,
-          })}
-          Icon={IconHelpCircle}
-        />
+        {isPunahSharedHostMode && punahHostBranding?.appsHomeUrl && (
+          <NavigationDrawerItem
+            label={t`Back to apps`}
+            onClick={() => {
+              window.location.assign(punahHostBranding.appsHomeUrl);
+            }}
+            Icon={IconArrowLeft}
+          />
+        )}
+        {!isPunahSharedHostMode && (
+          <NavigationDrawerItem
+            label={t`Documentation`}
+            to={getDocumentationUrl({
+              locale: currentWorkspaceMember?.locale,
+            })}
+            Icon={IconHelpCircle}
+          />
+        )}
       </AnimatedExpandableContainer>
     </NavigationDrawerSection>
   );

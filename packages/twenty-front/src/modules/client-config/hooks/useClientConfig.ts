@@ -23,7 +23,13 @@ import { maintenanceModeState } from '@/client-config/states/maintenanceModeStat
 import { isMicrosoftCalendarEnabledState } from '@/client-config/states/isMicrosoftCalendarEnabledState';
 import { isMicrosoftMessagingEnabledState } from '@/client-config/states/isMicrosoftMessagingEnabledState';
 import { isMultiWorkspaceEnabledState } from '@/client-config/states/isMultiWorkspaceEnabledState';
+import { isPunahSharedHostModeState } from '@/client-config/states/isPunahSharedHostModeState';
+import {
+  type PunahHostBranding,
+  punahHostBrandingState,
+} from '@/client-config/states/punahHostBrandingState';
 import { labPublicFeatureFlagsState } from '@/client-config/states/labPublicFeatureFlagsState';
+import { REACT_APP_SERVER_BASE_URL } from '~/config';
 import { sentryConfigState } from '@/client-config/states/sentryConfigState';
 import { supportChatState } from '@/client-config/states/supportChatState';
 import { type ClientConfig } from '@/client-config/types/ClientConfig';
@@ -55,6 +61,8 @@ export const useClientConfig = (): UseClientConfigResult => {
   const setIsMultiWorkspaceEnabled = useSetAtomState(
     isMultiWorkspaceEnabledState,
   );
+  const setIsPunahSharedHostMode = useSetAtomState(isPunahSharedHostModeState);
+  const setPunahHostBranding = useSetAtomState(punahHostBrandingState);
   const setIsEmailVerificationRequired = useSetAtomState(
     isEmailVerificationRequiredState,
   );
@@ -162,6 +170,26 @@ export const useClientConfig = (): UseClientConfigResult => {
       setIsAnalyticsEnabled(clientConfig.analyticsEnabled);
       setIsDeveloperDefaultSignInPrefilled(clientConfig.signInPrefilled);
       setIsMultiWorkspaceEnabled(clientConfig.isMultiWorkspaceEnabled);
+      const isPunahSharedHost = Boolean(clientConfig.isPunahSharedHostMode);
+      setIsPunahSharedHostMode(isPunahSharedHost);
+
+      if (isPunahSharedHost) {
+        try {
+          const brandingRes = await fetch(
+            `${REACT_APP_SERVER_BASE_URL}/auth/punah/host-branding`,
+            {
+              method: 'GET',
+              headers: { 'Content-Type': 'application/json' },
+            },
+          );
+          if (brandingRes.ok) {
+            const branding = (await brandingRes.json()) as PunahHostBranding;
+            setPunahHostBranding(branding);
+          }
+        } catch {
+          // Ignore transient host-branding lookup failures on boot
+        }
+      }
       setIsEmailVerificationRequired(clientConfig.isEmailVerificationRequired);
       setBilling(clientConfig.billing);
       setSupportChat(clientConfig.support);
@@ -240,6 +268,8 @@ export const useClientConfig = (): UseClientConfigResult => {
     setIsImapSmtpCaldavEnabled,
     setIsEmailGroupEnabled,
     setIsMultiWorkspaceEnabled,
+    setIsPunahSharedHostMode,
+    setPunahHostBranding,
     setIsEmailingDomainsEnabled,
     setIsClickHouseConfigured,
     setIsCloudflareIntegrationEnabled,

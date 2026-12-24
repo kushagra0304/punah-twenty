@@ -20,6 +20,8 @@ import { WorkspaceSelectionFooter } from '@/auth/sign-in-up/components/Workspace
 import { SignInUpSSOIdentityProviderSelection } from '@/auth/sign-in-up/components/internal/SignInUpSSOIdentityProviderSelection';
 import { SignInUpWorkspaceScopeFormEffect } from '@/auth/sign-in-up/components/internal/SignInUpWorkspaceScopeFormEffect';
 import { isMultiWorkspaceEnabledState } from '@/client-config/states/isMultiWorkspaceEnabledState';
+import { isPunahSharedHostModeState } from '@/client-config/states/isPunahSharedHostModeState';
+import { punahHostBrandingState } from '@/client-config/states/punahHostBrandingState';
 import { useGetPublicWorkspaceDataByDomain } from '@/domain-manager/hooks/useGetPublicWorkspaceDataByDomain';
 import { useIsCurrentLocationOnAWorkspace } from '@/domain-manager/hooks/useIsCurrentLocationOnAWorkspace';
 import { useIsCurrentLocationOnDefaultDomain } from '@/domain-manager/hooks/useIsCurrentLocationOnDefaultDomain';
@@ -100,6 +102,8 @@ export const SignInUp = () => {
   const isMultiWorkspaceEnabled = useAtomStateValue(
     isMultiWorkspaceEnabledState,
   );
+  const isPunahSharedHostMode = useAtomStateValue(isPunahSharedHostModeState);
+  const punahHostBranding = useAtomStateValue(punahHostBrandingState);
   const { workspaceInviteHash, workspace: workspaceFromInviteHash } =
     useWorkspaceFromInviteHash();
 
@@ -130,6 +134,10 @@ export const SignInUp = () => {
     }
 
     if (isGlobalScope) {
+      if (isPunahSharedHostMode) {
+        const partnerName = punahHostBranding?.partnerName;
+        return partnerName ? t`Welcome to ${partnerName} CRM` : t`Welcome to CRM`;
+      }
       return t`Welcome to Twenty`;
     }
 
@@ -145,6 +153,8 @@ export const SignInUp = () => {
     signInUpStep,
     workspacePublicData?.displayName,
     isGlobalScope,
+    isPunahSharedHostMode,
+    punahHostBranding?.partnerName,
     t,
     workspaceFromInviteHash?.displayName,
   ]);

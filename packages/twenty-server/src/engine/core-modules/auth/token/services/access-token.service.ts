@@ -20,6 +20,7 @@ import { type AccessTokenJwtPayload } from 'src/engine/core-modules/auth/types/a
 import { JwtTokenTypeEnum } from 'src/engine/core-modules/auth/types/jwt-token-type.enum';
 import { type PlaygroundTokenJwtPayload } from 'src/engine/core-modules/auth/types/playground-token-jwt-payload.type';
 import { JwtWrapperService } from 'src/engine/core-modules/jwt/services/jwt-wrapper.service';
+import { PunahPlatformClientService } from 'src/engine/core-modules/punah-sso/punah-platform-client.service';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { UserWorkspaceEntity } from 'src/engine/core-modules/user-workspace/user-workspace.entity';
 import { UserWorkspaceNotFoundDefaultError } from 'src/engine/core-modules/user-workspace/user-workspace.exception';
@@ -44,6 +45,7 @@ export class AccessTokenService {
     private readonly globalWorkspaceOrmManager: GlobalWorkspaceOrmManager,
     @InjectRepository(UserWorkspaceEntity)
     private readonly userWorkspaceRepository: Repository<UserWorkspaceEntity>,
+    private readonly punahPlatformClientService: PunahPlatformClientService,
   ) {}
 
   private async resolveTokenSubject(
@@ -181,12 +183,18 @@ export class AccessTokenService {
     return { token, expiresAt };
   }
 
-  async validateToken(token: string): Promise<AuthContext> {
+  async validateToken(
+    token: string,
+    requestHost = '',
+  ): Promise<AuthContext> {
     await this.jwtWrapperService.verifyJwtToken(token);
 
     const decoded = this.jwtWrapperService.decode<AccessTokenJwtPayload>(token);
 
-    const context = await this.jwtStrategy.validate(decoded);
+    const context = await this.jwtStrategy.validatePayload(
+      decoded,
+      requestHost,
+    );
 
     return context;
   }
@@ -201,6 +209,9 @@ export class AccessTokenService {
       );
     }
 
-    return this.validateToken(token);
+    const requestHost =
+      this.punahPlatformClientService.extractRequestHost(request);
+
+    return this.validateToken(token, requestHost);
   }
 }

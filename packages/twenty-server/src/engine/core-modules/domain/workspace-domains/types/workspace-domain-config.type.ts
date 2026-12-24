@@ -3,4 +3,5 @@ import { type WorkspaceEntity } from 'src/engine/core-modules/workspace/workspac
 export type WorkspaceDomainConfig = Pick<
   WorkspaceEntity,
   'subdomain' | 'customDomain' | 'isCustomDomainEnabled'
->;
+> &
+  Partial<Pick<WorkspaceEntity, 'punahHostDomain'>>;

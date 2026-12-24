@@ -14,6 +14,7 @@ import { AccessTokenService } from 'src/engine/core-modules/auth/token/services/
 import { RefreshTokenService } from 'src/engine/core-modules/auth/token/services/refresh-token.service';
 import { WorkspaceAgnosticTokenService } from 'src/engine/core-modules/auth/token/services/workspace-agnostic-token.service';
 import { JwtTokenTypeEnum } from 'src/engine/core-modules/auth/types/jwt-token-type.enum';
+import { PunahEntitlementService } from 'src/engine/core-modules/punah-sso/punah-entitlement.service';
 import { AuthProviderEnum } from 'src/engine/core-modules/workspace/types/workspace.type';
 
 @Injectable()
@@ -24,9 +25,13 @@ export class RenewTokenService {
     private readonly accessTokenService: AccessTokenService,
     private readonly workspaceAgnosticTokenService: WorkspaceAgnosticTokenService,
     private readonly refreshTokenService: RefreshTokenService,
+    private readonly punahEntitlementService: PunahEntitlementService,
   ) {}
 
-  async generateTokensFromRefreshToken(token: string): Promise<{
+  async generateTokensFromRefreshToken(
+    token: string,
+    requestHost = '',
+  ): Promise<{
     accessOrWorkspaceAgnosticToken: AuthToken;
     refreshToken: AuthToken;
   }> {
@@ -46,6 +51,12 @@ export class RenewTokenService {
       impersonatorUserWorkspaceId,
       impersonatedUserWorkspaceId,
     } = await this.refreshTokenService.verifyRefreshToken(token);
+
+    await this.punahEntitlementService.enforceRefreshEntitlement({
+      workspaceId,
+      userId: user.id,
+      requestHost,
+    });
 
     // Revoke old refresh token only if not already revoked.
     // If it was already revoked (concurrent race condition within grace
