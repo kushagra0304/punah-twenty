@@ -12,6 +12,7 @@ import {
   searchForWorkspaceRoot,
 } from 'vite';
 import svgr from 'vite-plugin-svgr';
+import tsconfigPaths from 'vite-tsconfig-paths';
 
 import { createWywProfilingPlugin } from 'twenty-shared/vite';
 
@@ -72,6 +73,10 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react({
         plugins: [['@lingui/swc-plugin', {}]],
+      }),
+      tsconfigPaths({
+        root: __dirname,
+        projects: ['tsconfig.json'],
       }),
       svgr(),
       lingui({
@@ -238,20 +243,9 @@ export default defineConfig(({ mode }) => {
       },
     },
     resolve: {
-      alias: [
-        {
-          find: /^@\//,
-          replacement: path.resolve(__dirname, 'src/modules') + '/',
-        },
-        {
-          find: /^~\//,
-          replacement: path.resolve(__dirname, 'src') + '/',
-        },
-        {
-          find: 'path',
-          replacement: 'rollup-plugin-node-polyfills/polyfills/path',
-        },
-      ],
+      alias: {
+        path: 'rollup-plugin-node-polyfills/polyfills/path',
+      },
     },
   };
 });
