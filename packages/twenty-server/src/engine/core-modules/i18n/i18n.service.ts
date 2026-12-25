@@ -9,6 +9,7 @@ import { type APP_LOCALES, SOURCE_LOCALE } from 'twenty-shared/translations';
 
 import { messages as enMessages } from 'src/engine/core-modules/i18n/locales/generated/en';
 
+// English-only server i18n service.
 @Injectable()
 export class I18nService implements OnModuleInit {
   private enI18nInstance: I18n = setupI18n();
