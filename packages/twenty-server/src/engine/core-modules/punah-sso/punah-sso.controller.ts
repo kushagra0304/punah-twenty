@@ -40,11 +40,13 @@ export class PunahSsoController {
     const rawProto = Array.isArray(req.headers['x-forwarded-proto'])
       ? req.headers['x-forwarded-proto'][0]
       : req.headers['x-forwarded-proto'];
-    const proto = rawProto
-      ? rawProto.split(',')[0].trim()
-      : isLocal
-        ? 'http'
-        : 'https';
+    const candidateProto = rawProto?.split(',')[0].trim().toLowerCase();
+    const proto =
+      candidateProto === 'http' || candidateProto === 'https'
+        ? candidateProto
+        : isLocal
+          ? 'http'
+          : 'https';
 
     return `${proto}://${cleanHostWithPort}`;
   }
@@ -165,9 +167,7 @@ export class PunahSsoController {
 
     return res.json({
       partnerName: hostInfo.partnerName,
-      partnerKind: hostInfo.partnerKind,
       appsHomeUrl: hostInfo.appsHomeUrl,
-      appPortalOrigin: hostInfo.appPortalOrigin,
       launchUrl: '/auth/punah/launch',
     });
   }

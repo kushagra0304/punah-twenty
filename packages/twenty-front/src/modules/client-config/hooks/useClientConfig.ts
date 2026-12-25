@@ -144,7 +144,18 @@ export const useClientConfig = (): UseClientConfigResult => {
     }));
 
     try {
-      const clientConfig = await getClientConfig();
+      const brandingPromise = fetch(
+        `${REACT_APP_SERVER_BASE_URL}/auth/punah/host-branding`,
+        {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ).catch(() => null);
+
+      const [clientConfig, brandingRes] = await Promise.all([
+        getClientConfig(),
+        brandingPromise,
+      ]);
       setClientConfigApiStatus((prev) => ({
         ...prev,
         isLoading: false,
@@ -173,21 +184,12 @@ export const useClientConfig = (): UseClientConfigResult => {
       const isPunahSharedHost = Boolean(clientConfig.isPunahSharedHostMode);
       setIsPunahSharedHostMode(isPunahSharedHost);
 
-      if (isPunahSharedHost) {
+      if (isPunahSharedHost && brandingRes?.ok) {
         try {
-          const brandingRes = await fetch(
-            `${REACT_APP_SERVER_BASE_URL}/auth/punah/host-branding`,
-            {
-              method: 'GET',
-              headers: { 'Content-Type': 'application/json' },
-            },
-          );
-          if (brandingRes.ok) {
-            const branding = (await brandingRes.json()) as PunahHostBranding;
-            setPunahHostBranding(branding);
-          }
+          const branding = (await brandingRes.json()) as PunahHostBranding;
+          setPunahHostBranding(branding);
         } catch {
-          // Ignore transient host-branding lookup failures on boot
+          // Ignore malformed host-branding lookup failures on boot
         }
       }
       setIsEmailVerificationRequired(clientConfig.isEmailVerificationRequired);

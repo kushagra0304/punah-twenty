@@ -2,9 +2,7 @@ import { createAtomState } from '@/ui/utilities/state/jotai/utils/createAtomStat
 
 export type PunahHostBranding = {
   partnerName: string;
-  partnerKind: 'direct' | 'reseller';
   appsHomeUrl: string;
-  appPortalOrigin: string;
   launchUrl: string;
 };
 

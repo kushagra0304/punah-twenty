@@ -386,6 +386,7 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
 
   private async validateApplicationToken(
     payload: ApplicationAccessTokenJwtPayload,
+    requestHost = '',
   ): Promise<AuthContext> {
     const workspace = await this.coreEntityCacheService.get(
       'workspaceEntity',
@@ -445,6 +446,12 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
       }
     }
 
+    await this.punahEntitlementService.enforceWorkspaceEntitlement({
+      workspace,
+      user: context.user ?? null,
+      requestHost,
+    });
+
     return context;
   }
 
@@ -498,7 +505,7 @@ export class JwtAuthStrategy extends PassportStrategy(Strategy, 'jwt') {
     }
 
     if (payload.type === JwtTokenTypeEnum.APPLICATION_ACCESS) {
-      return await this.validateApplicationToken(payload);
+      return await this.validateApplicationToken(payload, requestHost);
     }
 
     throw new AuthException(

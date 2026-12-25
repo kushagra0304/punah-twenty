@@ -16,6 +16,7 @@ import {
   PunahPlatformClientService,
   type PunahSsoSession,
 } from 'src/engine/core-modules/punah-sso/punah-platform-client.service';
+import { UserWorkspaceEntity } from 'src/engine/core-modules/user-workspace/user-workspace.entity';
 import { UserWorkspaceService } from 'src/engine/core-modules/user-workspace/user-workspace.service';
 import { UserEntity } from 'src/engine/core-modules/user/user.entity';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
@@ -48,13 +49,51 @@ export class PunahSsoService {
     const cleanHost = this.punahPlatformClient.normalizeHost(requestHost);
     const email = session.email.trim().toLowerCase();
 
-    let existingUser =
-      (await this.userRepository.findOne({
-        where: { punahUserId: session.userId },
-      })) ??
-      (await this.userRepository.findOne({
+    let existingUser = await this.userRepository.findOne({
+      where: { punahUserId: session.userId },
+    });
+
+    if (!existingUser) {
+      const userByEmail = await this.userRepository.findOne({
         where: { email },
-      }));
+      });
+
+      if (userByEmail) {
+        if (
+          userByEmail.punahUserId &&
+          userByEmail.punahUserId !== session.userId
+        ) {
+          throw new AuthException(
+            'Email is already linked to a different Punah account',
+            AuthExceptionCode.FORBIDDEN_EXCEPTION,
+          );
+        }
+
+        const existingMemberships = await this.dataSource
+          .getRepository(UserWorkspaceEntity)
+          .find({
+            where: { userId: userByEmail.id },
+            relations: ['workspace'],
+          });
+
+        const hasForeignWorkspace = existingMemberships.some(
+          ({ workspace }) =>
+            !workspace ||
+            workspace.punahPartnerId !== session.partnerId ||
+            (Boolean(workspace.punahOwnerUserId) &&
+              workspace.punahOwnerUserId !== session.userId),
+        );
+
+        if (hasForeignWorkspace) {
+          throw new AuthException(
+            'Email is already associated with another CRM workspace',
+            AuthExceptionCode.FORBIDDEN_EXCEPTION,
+          );
+        }
+
+        existingUser = userByEmail;
+      }
+    }
 
     if (existingUser) {
       let dirty = false;
@@ -222,8 +261,6 @@ export class PunahSsoService {
         `Provisioned Punah CRM workspace=${workspace.id} partner=${session.partnerId} owner=${session.userId} host=${cleanHost}`,
       );
 
-      return { user, workspace };
-    } finally {
       await this.workspaceCacheService.invalidateAndRecompute(workspaceId, [
         'flatApplicationMaps',
       ]);
@@ -231,6 +268,42 @@ export class PunahSsoService {
         'workspaceEntity',
         workspaceId,
       );
+
+      return { user, workspace };
+    } catch (error) {
+      const pgCode =
+        (error as { code?: string; driverError?: { code?: string } })?.code ??
+        (error as { driverError?: { code?: string } })?.driverError?.code;
+      const constraint =
+        (error as { constraint?: string; driverError?: { constraint?: string } })
+          ?.constraint ??
+        (error as { driverError?: { constraint?: string } })?.driverError
+          ?.constraint;
+
+      if (
+        pgCode === '23505' &&
+        (!constraint || constraint.includes('UQ_WORKSPACE_PUNAH_OWNER_USER_ID'))
+      ) {
+        const racedWorkspace = await this.workspaceRepository.findOne({
+          where: { punahOwnerUserId: session.userId },
+        });
+        const racedUser = await this.userRepository.findOne({
+          where: { punahUserId: session.userId },
+        });
+
+        if (racedWorkspace && racedUser) {
+          if (racedWorkspace.punahPartnerId !== session.partnerId) {
+            throw new AuthException(
+              'Workspace partner mismatch',
+              AuthExceptionCode.FORBIDDEN_EXCEPTION,
+            );
+          }
+
+          return { user: racedUser, workspace: racedWorkspace };
+        }
+      }
+
+      throw error;
     }
   }
 }

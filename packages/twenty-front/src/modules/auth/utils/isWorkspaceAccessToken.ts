@@ -21,9 +21,14 @@ export const isWorkspaceAccessToken = (
     const decoded = JSON.parse(atob(padded)) as {
       type?: string;
       workspaceId?: string;
+      exp?: number;
     };
 
+    const isNotExpired =
+      typeof decoded.exp === 'number' && decoded.exp * 1000 > Date.now();
+
     return (
+      isNotExpired &&
       Boolean(decoded.workspaceId) &&
       (decoded.type === 'ACCESS' || decoded.type === 'PLAYGROUND')
     );
