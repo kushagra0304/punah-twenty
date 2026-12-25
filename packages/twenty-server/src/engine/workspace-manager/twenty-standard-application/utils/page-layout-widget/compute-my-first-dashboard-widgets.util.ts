@@ -706,7 +706,6 @@ export const computeMyFirstDashboardWidgets = (
     createPipelineValueByStage({ args }),
     createRevenueTimeline({ args }),
     createOpportunitiesByOwner({ args }),
-    createStockMarketIframe({ args }),
     createDealsCreatedThisMonth({ args }),
     createDealValueCreatedThisMonth({ args }),
   ];

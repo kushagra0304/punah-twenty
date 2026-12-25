@@ -106,6 +106,7 @@ export const IframeWidget = ({ widget }: IframeWidgetProps) => {
         onLoad={handleIframeLoad}
         onError={handleIframeError}
         sandbox="allow-scripts allow-forms allow-popups allow-same-origin"
+        referrerPolicy="no-referrer"
         allow="encrypted-media"
         allowFullScreen
       />
