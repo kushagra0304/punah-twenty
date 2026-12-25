@@ -11,17 +11,21 @@ on:
       - 'v*'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  NODE_VERSION: '24.15.0'
 
 jobs:
-  build-and-push:
-    name: Clean-Room Check & Build linux/amd64 Image
+  clean-room-check:
+    name: Verify Zero Enterprise Files Modified
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -62,6 +66,545 @@ jobs:
           fi
           echo "PASSED: Zero @license Enterprise files modified."
 
+  build-front:
+    name: Build Frontend (Host Ubuntu)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      YARN_ENABLE_TELEMETRY: '0'
+      YARN_ENABLE_GLOBAL_CACHE: 'true'
+      YARN_GLOBAL_FOLDER: ${{ runner.temp }}/yarn-global
+      NX_DAEMON: 'false'
+      NX_NO_CLOUD: 'true'
+      DOCKER_BUILD: '1'
+      NODE_ENV: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute deterministic cache keys
+        id: keys
+        run: |
+          python3 - <<'PY'
+          import hashlib, os
+
+          SKIP_DIRS = {"node_modules", "dist", "build", ".nx", "__tests__", "__stories__", "__mocks__"}
+          SKIP_SUBSTR = (".spec.", ".test.", ".stories.")
+
+          def walk_files(paths, ignore_dist=True):
+              out = []
+              for p in paths:
+                  if os.path.isfile(p):
+                      out.append(p)
+                  elif os.path.isdir(p):
+                      for root, dirs, files in os.walk(p):
+                          dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+                          for fn in sorted(files):
+                              if any(s in fn for s in SKIP_SUBSTR):
+                                  continue
+                              fp = os.path.join(root, fn)
+                              if ignore_dist and "/dist/" in fp:
+                                  continue
+                              out.append(fp)
+              return sorted(set(out))
+
+          def sha(paths):
+              h = hashlib.sha256()
+              for fp in walk_files(paths):
+                  h.update(fp.encode("utf-8"))
+                  h.update(b"\0")
+                  with open(fp, "rb") as f:
+                      for chunk in iter(lambda: f.read(65536), b""):
+                          h.update(chunk)
+                  h.update(b"\0")
+              return h.hexdigest()
+
+          root_deps = [
+              "package.json",
+              "yarn.lock",
+              ".yarnrc.yml",
+              ".yarn/patches",
+              "packages/twenty-front/package.json",
+              "packages/twenty-ui/package.json",
+              "packages/twenty-shared/package.json",
+              "packages/twenty-sdk/package.json",
+              "packages/twenty-front-component-renderer/package.json",
+              "packages/twenty-client-sdk/package.json",
+          ]
+          libs_inputs = root_deps + [
+              "tsconfig.base.json",
+              "packages/twenty-shared/vite.config.ts",
+              "packages/twenty-shared/tsconfig.json",
+              "packages/twenty-shared/tsconfig.lib.json",
+              "packages/twenty-shared/src",
+              "packages/twenty-ui/vite.config.ts",
+              "packages/twenty-ui/tsconfig.json",
+              "packages/twenty-ui/tsconfig.lib.json",
+              "packages/twenty-ui/src",
+              "packages/twenty-sdk/vite.config.browser.ts",
+              "packages/twenty-sdk/tsconfig.json",
+              "packages/twenty-sdk/tsconfig.lib.json",
+              "packages/twenty-sdk/src",
+              "packages/twenty-front-component-renderer/vite.config.ts",
+              "packages/twenty-front-component-renderer/tsconfig.json",
+              "packages/twenty-front-component-renderer/tsconfig.lib.json",
+              "packages/twenty-front-component-renderer/src",
+          ]
+          front_inputs = libs_inputs + [
+              "packages/twenty-front/vite.config.ts",
+              "packages/twenty-front/lingui.config.ts",
+              "packages/twenty-front/tsconfig.json",
+              "packages/twenty-front/index.html",
+              "packages/twenty-front/public",
+              "packages/twenty-front/src",
+          ]
+
+          deps_hash = sha(root_deps)
+          libs_hash = sha(libs_inputs)
+          front_hash = sha(front_inputs)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"yarn_zips_key=yarn-zips-front-v1-{deps_hash}\n")
+              out.write(f"nm_key=nm-front-v1-{deps_hash}\n")
+              out.write(f"libs_key=front-libs-docker1-v1-{libs_hash}\n")
+              out.write(f"front_build_key=front-build-docker1-v1-{front_hash}\n")
+
+          print(f"yarn_zips_key=yarn-zips-front-v1-{deps_hash}")
+          print(f"nm_key=nm-front-v1-{deps_hash}")
+          print(f"libs_key=front-libs-docker1-v1-{libs_hash}")
+          print(f"front_build_key=front-build-docker1-v1-{front_hash}")
+          PY
+
+      - name: Restore full frontend build cache
+        id: front-build-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: packages/twenty-front/build
+          key: ${{ steps.keys.outputs.front_build_key }}
+
+      - name: Set up Node.js ${{ env.NODE_VERSION }}
+        if: steps.front-build-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Restore front node_modules cache
+        id: nm-cache
+        if: steps.front-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            packages/twenty-front/node_modules
+            packages/twenty-front-component-renderer/node_modules
+            packages/twenty-ui/node_modules
+            packages/twenty-shared/node_modules
+            packages/twenty-sdk/node_modules
+            packages/twenty-client-sdk/node_modules
+            .yarn/install-state.gz
+          key: ${{ steps.keys.outputs.nm_key }}
+
+      - name: Restore Yarn zip cache (front)
+        id: yarn-zips
+        if: steps.front-build-cache.outputs.cache-hit != 'true' && steps.nm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/yarn-global/cache
+          key: ${{ steps.keys.outputs.yarn_zips_key }}
+          restore-keys: |
+            yarn-zips-front-v1-
+
+      - name: Install front workspace dependencies
+        if: steps.front-build-cache.outputs.cache-hit != 'true' && steps.nm-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "${{ runner.temp }}/yarn-global/cache"
+          node .yarn/releases/yarn-4.13.0.cjs workspaces focus \
+            twenty twenty-front twenty-front-component-renderer twenty-ui twenty-shared twenty-sdk twenty-client-sdk
+
+      - name: Save clean front node_modules cache
+        if: steps.front-build-cache.outputs.cache-hit != 'true' && steps.nm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            packages/twenty-front/node_modules
+            packages/twenty-front-component-renderer/node_modules
+            packages/twenty-ui/node_modules
+            packages/twenty-shared/node_modules
+            packages/twenty-sdk/node_modules
+            packages/twenty-client-sdk/node_modules
+            .yarn/install-state.gz
+          key: ${{ steps.keys.outputs.nm_key }}
+
+      - name: Save Yarn zip cache (front)
+        if: steps.front-build-cache.outputs.cache-hit != 'true' && steps.nm-cache.outputs.cache-hit != 'true' && steps.yarn-zips.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/yarn-global/cache
+          key: ${{ steps.keys.outputs.yarn_zips_key }}
+
+      - name: Restore front workspace library dist cache
+        id: front-libs
+        if: steps.front-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            packages/twenty-shared/dist
+            packages/twenty-ui/dist
+            packages/twenty-sdk/dist
+            packages/twenty-front-component-renderer/dist
+          key: ${{ steps.keys.outputs.libs_key }}
+
+      - name: Build front workspace libraries
+        if: steps.front-build-cache.outputs.cache-hit != 'true' && steps.front-libs.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          (cd packages/twenty-shared && npx vite build)
+          (cd packages/twenty-ui && DOCKER_BUILD=1 npx vite build)
+          (cd packages/twenty-sdk && npx vite build -c vite.config.browser.ts)
+          (cd packages/twenty-front-component-renderer && npx vite build -c vite.config.ts)
+          test -f packages/twenty-ui/dist/index.cjs
+          test -f packages/twenty-ui/dist/style.css
+          test -f packages/twenty-ui/dist/theme-light.css
+          test -f packages/twenty-ui/dist/theme-dark.css
+
+      - name: Save front workspace library dist cache
+        if: steps.front-build-cache.outputs.cache-hit != 'true' && steps.front-libs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            packages/twenty-shared/dist
+            packages/twenty-ui/dist
+            packages/twenty-sdk/dist
+            packages/twenty-front-component-renderer/dist
+          key: ${{ steps.keys.outputs.libs_key }}
+
+      - name: Build twenty-front and bundle Monaco assets
+        if: steps.front-build-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          (cd packages/twenty-front && npx lingui extract --overwrite --clean && npx lingui compile --typescript)
+          (cd packages/twenty-front && NODE_OPTIONS="--max-old-space-size=8192" npx vite build)
+          rm -rf packages/twenty-front/build/monaco
+          mkdir -p packages/twenty-front/build/monaco
+          if [ -d node_modules/monaco-editor/min/vs ]; then
+            cp -r node_modules/monaco-editor/min/vs packages/twenty-front/build/monaco/vs
+          elif [ -d packages/twenty-front/node_modules/monaco-editor/min/vs ]; then
+            cp -r packages/twenty-front/node_modules/monaco-editor/min/vs packages/twenty-front/build/monaco/vs
+          else
+            echo "ERROR: monaco-editor/min/vs not found" >&2
+            exit 1
+          fi
+          rm -f packages/twenty-front/build/mockServiceWorker.js
+
+      - name: Save full frontend build cache
+        if: steps.front-build-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: packages/twenty-front/build
+          key: ${{ steps.keys.outputs.front_build_key }}
+
+      - name: Verify and pack frontend build
+        run: |
+          set -euo pipefail
+          test -f packages/twenty-front/build/index.html
+          test -f packages/twenty-front/build/monaco/vs/loader.js
+          test ! -e packages/twenty-front/build/mockServiceWorker.js
+          tar -I 'zstd -T0 -3' -cf "${{ runner.temp }}/front-build.tar.zst" packages/twenty-front/build
+
+      - name: Upload frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: front-build
+          path: ${{ runner.temp }}/front-build.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  build-server:
+    name: Build Server (Host Ubuntu)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      YARN_ENABLE_TELEMETRY: '0'
+      YARN_ENABLE_GLOBAL_CACHE: 'true'
+      YARN_GLOBAL_FOLDER: ${{ runner.temp }}/yarn-global
+      NX_DAEMON: 'false'
+      NX_NO_CLOUD: 'true'
+      DOCKER_BUILD: '1'
+      NODE_ENV: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute deterministic cache keys
+        id: keys
+        run: |
+          python3 - <<'PY'
+          import hashlib, os
+
+          SKIP_DIRS = {"node_modules", "dist", "build", ".nx", "__tests__", "__stories__", "__mocks__"}
+          SKIP_SUBSTR = (".spec.", ".test.", ".integration-spec.", ".stories.")
+
+          def walk_files(paths, ignore_dist=True):
+              out = []
+              for p in paths:
+                  if os.path.isfile(p):
+                      out.append(p)
+                  elif os.path.isdir(p):
+                      for root, dirs, files in os.walk(p):
+                          dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+                          for fn in sorted(files):
+                              if any(s in fn for s in SKIP_SUBSTR):
+                                  continue
+                              fp = os.path.join(root, fn)
+                              if ignore_dist and "/dist/" in fp:
+                                  continue
+                              out.append(fp)
+              return sorted(set(out))
+
+          def sha(paths):
+              h = hashlib.sha256()
+              for fp in walk_files(paths):
+                  h.update(fp.encode("utf-8"))
+                  h.update(b"\0")
+                  with open(fp, "rb") as f:
+                      for chunk in iter(lambda: f.read(65536), b""):
+                          h.update(chunk)
+                  h.update(b"\0")
+              return h.hexdigest()
+
+          root_deps = [
+              "package.json",
+              "yarn.lock",
+              ".yarnrc.yml",
+              ".yarn/patches",
+              "packages/twenty-server/package.json",
+              "packages/twenty-server/patches",
+              "packages/twenty-emails/package.json",
+              "packages/twenty-shared/package.json",
+              "packages/twenty-client-sdk/package.json",
+          ]
+          libs_inputs = root_deps + [
+              "tsconfig.base.json",
+              "packages/twenty-shared/vite.config.ts",
+              "packages/twenty-shared/tsconfig.json",
+              "packages/twenty-shared/tsconfig.lib.json",
+              "packages/twenty-shared/src",
+              "packages/twenty-client-sdk/vite.config.ts",
+              "packages/twenty-client-sdk/tsconfig.json",
+              "packages/twenty-client-sdk/tsconfig.lib.json",
+              "packages/twenty-client-sdk/src",
+              "packages/twenty-emails/vite.config.ts",
+              "packages/twenty-emails/lingui.config.ts",
+              "packages/twenty-emails/tsconfig.json",
+              "packages/twenty-emails/tsconfig.lib.json",
+              "packages/twenty-emails/src",
+          ]
+          server_inputs = libs_inputs + [
+              "packages/twenty-server/.swcrc",
+              "packages/twenty-server/nest-cli.json",
+              "packages/twenty-server/lingui.config.ts",
+              "packages/twenty-server/tsconfig.json",
+              "packages/twenty-server/tsconfig.build.json",
+              "packages/twenty-server/src",
+          ]
+
+          deps_hash = sha(root_deps)
+          libs_hash = sha(libs_inputs)
+          server_hash = sha(server_inputs)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"yarn_zips_key=yarn-zips-server-v1-{deps_hash}\n")
+              out.write(f"nm_key=nm-server-v1-{deps_hash}\n")
+              out.write(f"libs_key=server-libs-v1-{libs_hash}\n")
+              out.write(f"server_dist_key=server-dist-v1-{server_hash}\n")
+
+          print(f"yarn_zips_key=yarn-zips-server-v1-{deps_hash}")
+          print(f"nm_key=nm-server-v1-{deps_hash}")
+          print(f"libs_key=server-libs-v1-{libs_hash}")
+          print(f"server_dist_key=server-dist-v1-{server_hash}")
+          PY
+
+      - name: Restore full server dist cache
+        id: server-dist-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            packages/twenty-shared/dist
+            packages/twenty-client-sdk/dist
+            packages/twenty-emails/dist
+            packages/twenty-server/dist
+          key: ${{ steps.keys.outputs.server_dist_key }}
+
+      - name: Set up Node.js ${{ env.NODE_VERSION }}
+        if: steps.server-dist-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Restore server node_modules cache
+        id: nm-cache
+        if: steps.server-dist-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            packages/twenty-server/node_modules
+            packages/twenty-emails/node_modules
+            packages/twenty-shared/node_modules
+            packages/twenty-client-sdk/node_modules
+            .yarn/install-state.gz
+          key: ${{ steps.keys.outputs.nm_key }}
+
+      - name: Restore Yarn zip cache (server)
+        id: yarn-zips
+        if: steps.server-dist-cache.outputs.cache-hit != 'true' && steps.nm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/yarn-global/cache
+          key: ${{ steps.keys.outputs.yarn_zips_key }}
+          restore-keys: |
+            yarn-zips-server-v1-
+
+      - name: Install server workspace dependencies
+        if: steps.server-dist-cache.outputs.cache-hit != 'true' && steps.nm-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "${{ runner.temp }}/yarn-global/cache"
+          node .yarn/releases/yarn-4.13.0.cjs workspaces focus \
+            twenty twenty-server twenty-emails twenty-shared twenty-client-sdk
+
+      - name: Save clean server node_modules cache
+        if: steps.server-dist-cache.outputs.cache-hit != 'true' && steps.nm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            node_modules
+            packages/twenty-server/node_modules
+            packages/twenty-emails/node_modules
+            packages/twenty-shared/node_modules
+            packages/twenty-client-sdk/node_modules
+            .yarn/install-state.gz
+          key: ${{ steps.keys.outputs.nm_key }}
+
+      - name: Save Yarn zip cache (server)
+        if: steps.server-dist-cache.outputs.cache-hit != 'true' && steps.nm-cache.outputs.cache-hit != 'true' && steps.yarn-zips.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/yarn-global/cache
+          key: ${{ steps.keys.outputs.yarn_zips_key }}
+
+      - name: Restore server workspace library dist cache
+        id: server-libs
+        if: steps.server-dist-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            packages/twenty-shared/dist
+            packages/twenty-client-sdk/dist
+            packages/twenty-emails/dist
+          key: ${{ steps.keys.outputs.libs_key }}
+
+      - name: Build server workspace libraries
+        if: steps.server-dist-cache.outputs.cache-hit != 'true' && steps.server-libs.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          (cd packages/twenty-shared && npx vite build)
+          (cd packages/twenty-client-sdk && npx vite build)
+          (cd packages/twenty-emails && npx lingui extract --overwrite --clean && npx lingui compile --typescript && npx vite build)
+
+      - name: Save server workspace library dist cache
+        if: steps.server-dist-cache.outputs.cache-hit != 'true' && steps.server-libs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            packages/twenty-shared/dist
+            packages/twenty-client-sdk/dist
+            packages/twenty-emails/dist
+          key: ${{ steps.keys.outputs.libs_key }}
+
+      - name: Build twenty-server (Lingui + SWC, no source maps)
+        if: steps.server-dist-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          cd packages/twenty-server
+          npx lingui extract --overwrite --clean
+          npx lingui compile --typescript
+          node -e "const fs=require('fs'),p='.swcrc',j=JSON.parse(fs.readFileSync(p,'utf8'));j.sourceMaps=false;fs.writeFileSync(p,JSON.stringify(j,null,2))"
+          npx rimraf dist
+          npx nest build --path ./tsconfig.build.json
+          mkdir -p dist/assets/twenty-client-sdk
+          cp ../twenty-client-sdk/package.json dist/assets/twenty-client-sdk/
+          cp -r ../twenty-client-sdk/dist dist/assets/twenty-client-sdk/dist
+          rm -rf dist/packages/twenty-server/test
+          find dist \( -name '*.d.ts' -o -name '*.js.map' -o -name '*.spec.*' -o -name '*.test.*' \) -delete
+          find dist -type d \( -name '__tests__' -o -name '__mocks__' \) -exec rm -rf {} +
+
+      - name: Save full server dist cache
+        if: steps.server-dist-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            packages/twenty-shared/dist
+            packages/twenty-client-sdk/dist
+            packages/twenty-emails/dist
+            packages/twenty-server/dist
+          key: ${{ steps.keys.outputs.server_dist_key }}
+
+      - name: Verify and pack server dist
+        run: |
+          set -euo pipefail
+          test -f packages/twenty-server/dist/main.js
+          test -f packages/twenty-server/dist/command/command.js
+          test -f packages/twenty-server/dist/queue-worker/queue-worker.js
+          test -f packages/twenty-server/dist/assets/twenty-client-sdk/package.json
+          test -f packages/twenty-emails/dist/locales/generated/en.js
+          test -f packages/twenty-shared/dist/index.cjs
+          tar -I 'zstd -T0 -3' -cf "${{ runner.temp }}/server-dist.tar.zst" \
+            packages/twenty-shared/dist \
+            packages/twenty-client-sdk/dist \
+            packages/twenty-emails/dist \
+            packages/twenty-server/dist
+
+      - name: Upload server artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-dist
+          path: ${{ runner.temp }}/server-dist.tar.zst
+          compression-level: 0
+          retention-days: 1
+
+  assemble-and-push:
+    name: Assemble & Push Thin Runtime Image
+    needs: [clean-room-check, build-front, build-server]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download prebuilt front & server artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/artifacts
+
+      - name: Extract and verify artifacts
+        run: |
+          set -euo pipefail
+          rm -rf packages/twenty-front/build packages/twenty-server/dist packages/twenty-shared/dist packages/twenty-emails/dist packages/twenty-client-sdk/dist
+          tar --zstd -xf "${{ runner.temp }}/artifacts/front-build/front-build.tar.zst"
+          tar --zstd -xf "${{ runner.temp }}/artifacts/server-dist/server-dist.tar.zst"
+          test -f packages/twenty-front/build/index.html
+          test -f packages/twenty-front/build/monaco/vs/loader.js
+          test ! -e packages/twenty-front/build/mockServiceWorker.js
+          test -f packages/twenty-server/dist/main.js
+          test -f packages/twenty-server/dist/assets/twenty-client-sdk/package.json
+          test -f packages/twenty-emails/dist/locales/generated/en.js
+          test -f packages/twenty-shared/dist/index.cjs
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
         with:
@@ -86,12 +629,12 @@ jobs:
           labels: |
             org.opencontainers.image.description=Self-hosted CRM
 
-      - name: Build and push Twenty image
+      - name: Build and push thin runtime image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./packages/twenty-docker/twenty/Dockerfile
-          target: twenty
+          target: twenty-prebuilt
           platforms: linux/amd64
           outputs: type=registry,compression=zstd,force-compression=true,push=true
           provenance: false
@@ -100,5 +643,5 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             APP_VERSION=2.9.0
-          cache-from: type=gha
-          cache-to: type=gha,mode=max,compression=zstd
+          cache-from: type=registry,ref=ghcr.io/${{ env.IMAGE_NAME }}:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ env.IMAGE_NAME }}:buildcache,mode=min,compression=zstd,compression-level=1,image-manifest=true,oci-mediatypes=true

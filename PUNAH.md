@@ -5,7 +5,7 @@ Clean-room **AGPLv3** integration of **Twenty CRM** (pinned to upstream `v2.9.0`
 ## Clean-Room & Licensing Invariant
 
 - **Strict rule:** Never inspect, copy, modify, or depend on any Enterprise-licensed file.
-- Enforced automatically on every non-doc push by [.github/workflows/punah-build-image.yml](.github/workflows/punah-build-image.yml) (single job `build-and-push`: clean-room step diffs `upstream-v2.9.0...HEAD` and fails if any Enterprise-licensed file was touched before building/pushing the image).
+- Enforced automatically on every non-doc push by [.github/workflows/punah-build-image.yml](.github/workflows/punah-build-image.yml) (`clean-room-check` runs in parallel with `build-front` and `build-server`, diffs `upstream-v2.9.0...HEAD`, and gates `assemble-and-push` so no Enterprise-licensed file can ever be shipped).
 - Published publicly under **AGPLv3**; container images publish to `ghcr.io/kushagra0304/punah-twenty:latest` (`linux/amd64`).
 
 ## Product & Tenant Model (Model B + Option 1)
@@ -52,5 +52,5 @@ Clean-room **AGPLv3** integration of **Twenty CRM** (pinned to upstream `v2.9.0`
 
 ## Build & Deployment
 
-- **CI/CD:** Pushing to `main` builds and pushes `ghcr.io/kushagra0304/punah-twenty:latest` via GitHub Actions (use `[skip ci]` in commit message for doc-only commits).
+- **CI/CD:** Pushing to `main` runs a 4-job parallel pipeline (`clean-room-check` || `build-front` || `build-server` → `assemble-and-push`) in [.github/workflows/punah-build-image.yml](.github/workflows/punah-build-image.yml). Host Ubuntu jobs build `twenty-front` and `twenty-server` with cached Yarn 4 global zip/node_modules/dist layers, then `assemble-and-push` builds the thin Alpine runtime target `--target twenty-prebuilt` (production `node_modules` installed directly as `USER 1000:1000`, Docker cache stored on GHCR `:buildcache` with `mode=min,compression=zstd,compression-level=1`). Standalone `--target twenty` / `--target twenty-server` remain available for local Docker-only builds. Doc-only (`**.md`) pushes are skipped via `paths-ignore`.
 - **Production rollout (AWS EC2 `ap-south-1` `i-0101e9d3fd9010b1c`):** See `../punah/docs/deployment.md` for EC2 stack, Caddy `on_demand_tls`, `tls-ask.py`, env vars, and backup cron.

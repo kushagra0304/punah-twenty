@@ -1,11 +1,104 @@
+# syntax=docker/dockerfile:1
+
 # ===========================================================================
-# Dependency stages
+# Shared runtime base (Alpine + apk tools + UID/GID 1000 writable dirs)
+# ===========================================================================
+
+FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS runtime-base
+
+RUN apk add --no-cache \
+    'curl>=8.19.0-r0' \
+    'nghttp2-libs>=1.69.0-r0' \
+    'postgresql18-client>=18.4-r0' \
+    jq
+
+COPY ./packages/twenty-docker/twenty/entrypoint.sh /app/entrypoint.sh
+RUN chmod +x /app/entrypoint.sh && \
+    mkdir -p /app/.yarn \
+             /app/.local-storage \
+             /app/packages/twenty-server/.local-storage \
+             /app/packages/twenty-shared \
+             /app/packages/twenty-emails \
+             /app/packages/twenty-client-sdk && \
+    chown -R 1000:1000 /app
+
+
+# ===========================================================================
+# Production dependency stage (runs directly as USER 1000:1000 — zero COPY --chown)
+# ===========================================================================
+
+FROM runtime-base AS server-prod-deps
+
+WORKDIR /app
+ENV YARN_ENABLE_TELEMETRY=0 \
+    YARN_ENABLE_GLOBAL_CACHE=true \
+    YARN_GLOBAL_FOLDER=/home/node/.yarn/berry \
+    YARN_ENABLE_HARDENED_MODE=false \
+    NX_DAEMON=false \
+    NX_NO_CLOUD=true
+
+COPY --chown=1000:1000 ./package.json ./yarn.lock ./.yarnrc.yml ./tsconfig.base.json ./nx.json /app/
+COPY --chown=1000:1000 ./.yarn/releases /app/.yarn/releases
+COPY --chown=1000:1000 ./.yarn/patches /app/.yarn/patches
+
+COPY --chown=1000:1000 ./packages/twenty-emails/package.json /app/packages/twenty-emails/
+COPY --chown=1000:1000 ./packages/twenty-server/package.json /app/packages/twenty-server/
+COPY --chown=1000:1000 ./packages/twenty-server/patches /app/packages/twenty-server/patches
+COPY --chown=1000:1000 ./packages/twenty-shared/package.json /app/packages/twenty-shared/
+COPY --chown=1000:1000 ./packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
+
+USER 1000:1000
+
+RUN --mount=type=cache,id=yarn-prod,target=/home/node/.yarn/berry/cache,uid=1000,gid=1000 \
+    yarn workspaces focus --production twenty-emails twenty-shared twenty-client-sdk twenty-server
+
+
+# ===========================================================================
+# Target: twenty-prebuilt (thin CI target — host-built dist/ + build/)
+#   docker build --target twenty-prebuilt -f packages/twenty-docker/twenty/Dockerfile .
+# ===========================================================================
+
+FROM server-prod-deps AS twenty-prebuilt
+
+WORKDIR /app/packages/twenty-server
+
+ARG APP_VERSION
+ENV APP_VERSION=$APP_VERSION
+ENV TELEMETRY_ENABLED=false \
+    ALLOW_REQUESTS_TO_TWENTY_ICONS=false \
+    ANALYTICS_ENABLED=false \
+    EMAIL_FROM_NAME=CRM \
+    ENTERPRISE_API_URL=""
+
+# Host-built workspace libraries, server dist, and frontend static build
+# (--chown=1000:1000 on dist/front is required because generateFrontConfig() rewrites index.html on startup)
+COPY --chown=1000:1000 ./packages/twenty-shared/dist /app/packages/twenty-shared/dist
+COPY --chown=1000:1000 ./packages/twenty-emails/dist /app/packages/twenty-emails/dist
+COPY --chown=1000:1000 ./packages/twenty-client-sdk/dist /app/packages/twenty-client-sdk/dist
+COPY --chown=1000:1000 ./packages/twenty-server/dist /app/packages/twenty-server/dist
+COPY --chown=1000:1000 ./packages/twenty-front/build /app/packages/twenty-server/dist/front
+
+LABEL org.opencontainers.image.description="Self-hosted CRM"
+
+USER 1000:1000
+
+CMD ["node", "dist/main"]
+ENTRYPOINT ["/app/entrypoint.sh"]
+
+
+# ===========================================================================
+# Standalone local build stages (for building without host prebuild)
 # ===========================================================================
 
 FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS front-deps
 
 WORKDIR /app
-ENV YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true DOCKER_BUILD=1
+ENV YARN_ENABLE_TELEMETRY=0 \
+    YARN_ENABLE_GLOBAL_CACHE=true \
+    YARN_GLOBAL_FOLDER=/root/.yarn/berry \
+    NX_DAEMON=false \
+    NX_NO_CLOUD=true \
+    DOCKER_BUILD=1
 
 COPY ./package.json ./yarn.lock ./.yarnrc.yml ./tsconfig.base.json ./nx.json /app/
 COPY ./.yarn/releases /app/.yarn/releases
@@ -18,13 +111,19 @@ COPY ./packages/twenty-front-component-renderer/package.json /app/packages/twent
 COPY ./packages/twenty-sdk/package.json /app/packages/twenty-sdk/
 COPY ./packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
 
-RUN yarn workspaces focus twenty twenty-front twenty-front-component-renderer twenty-ui twenty-shared twenty-sdk twenty-client-sdk && yarn cache clean
+RUN --mount=type=cache,id=yarn-front,target=/root/.yarn/berry/cache \
+    yarn workspaces focus twenty twenty-front twenty-front-component-renderer twenty-ui twenty-shared twenty-sdk twenty-client-sdk
 
 
 FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS server-deps
 
 WORKDIR /app
-ENV YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true DOCKER_BUILD=1
+ENV YARN_ENABLE_TELEMETRY=0 \
+    YARN_ENABLE_GLOBAL_CACHE=true \
+    YARN_GLOBAL_FOLDER=/root/.yarn/berry \
+    NX_DAEMON=false \
+    NX_NO_CLOUD=true \
+    DOCKER_BUILD=1
 
 COPY ./package.json ./yarn.lock ./.yarnrc.yml ./tsconfig.base.json ./nx.json /app/
 COPY ./.yarn/releases /app/.yarn/releases
@@ -36,25 +135,8 @@ COPY ./packages/twenty-server/patches /app/packages/twenty-server/patches
 COPY ./packages/twenty-shared/package.json /app/packages/twenty-shared/
 COPY ./packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
 
-RUN yarn workspaces focus twenty twenty-server twenty-emails twenty-shared twenty-client-sdk && yarn cache clean
-
-
-FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS server-prod-deps
-
-WORKDIR /app
-ENV YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true DOCKER_BUILD=1
-
-COPY ./package.json ./yarn.lock ./.yarnrc.yml ./tsconfig.base.json ./nx.json /app/
-COPY ./.yarn/releases /app/.yarn/releases
-COPY ./.yarn/patches /app/.yarn/patches
-
-COPY ./packages/twenty-emails/package.json /app/packages/twenty-emails/
-COPY ./packages/twenty-server/package.json /app/packages/twenty-server/
-COPY ./packages/twenty-server/patches /app/packages/twenty-server/patches
-COPY ./packages/twenty-shared/package.json /app/packages/twenty-shared/
-COPY ./packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
-
-RUN yarn workspaces focus --production twenty-emails twenty-shared twenty-client-sdk twenty-server && yarn cache clean
+RUN --mount=type=cache,id=yarn-server,target=/root/.yarn/berry/cache \
+    yarn workspaces focus twenty twenty-server twenty-emails twenty-shared twenty-client-sdk
 
 
 FROM server-deps AS twenty-server-build
@@ -133,20 +215,12 @@ RUN rm -rf /app/packages/twenty-front/build/monaco && \
 
 
 # ===========================================================================
-# Target: twenty-server (server only, no frontend)
+# Target: twenty-server (standalone server only, no frontend)
 #   docker build --target twenty-server -f packages/twenty-docker/twenty/Dockerfile .
 # ===========================================================================
 
-FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS twenty-server
+FROM server-prod-deps AS twenty-server
 
-RUN apk add --no-cache \
-    'curl>=8.19.0-r0' \
-    'nghttp2-libs>=1.69.0-r0' \
-    'postgresql18-client>=18.4-r0' \
-    jq
-
-COPY ./packages/twenty-docker/twenty/entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
 WORKDIR /app/packages/twenty-server
 
 ARG APP_VERSION
@@ -157,31 +231,15 @@ ENV TELEMETRY_ENABLED=false \
     EMAIL_FROM_NAME=CRM \
     ENTERPRISE_API_URL=""
 
-# Workspace root config
-COPY --chown=1000 --from=server-prod-deps /app/package.json /app/yarn.lock /app/.yarnrc.yml /app/
-COPY --chown=1000 --from=server-prod-deps /app/tsconfig.base.json /app/nx.json /app/
-COPY --chown=1000 --from=server-prod-deps /app/.yarn /app/.yarn
-COPY --chown=1000 --from=server-prod-deps /app/node_modules /app/node_modules
-
-# Server package (compiled dist + package.json only, no src/)
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-server/package.json /app/packages/twenty-server/
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-server/dist /app/packages/twenty-server/dist
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-server/patches /app/packages/twenty-server/patches
-
-# Workspace packages (dist + package.json; node_modules symlinks resolve to these)
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-shared/package.json /app/packages/twenty-shared/
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-shared/dist /app/packages/twenty-shared/dist
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-emails/package.json /app/packages/twenty-emails/
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-emails/dist /app/packages/twenty-emails/dist
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
-COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-client-sdk/dist /app/packages/twenty-client-sdk/dist
+# Compiled workspace library + server dist (node_modules already live in server-prod-deps)
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-shared/dist /app/packages/twenty-shared/dist
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-emails/dist /app/packages/twenty-emails/dist
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-client-sdk/dist /app/packages/twenty-client-sdk/dist
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist /app/packages/twenty-server/dist
 
 LABEL org.opencontainers.image.description="Self-hosted CRM"
 
-RUN mkdir -p /app/.local-storage /app/packages/twenty-server/.local-storage && \
-    chown 1000:1000 /app/.local-storage /app/packages/twenty-server/.local-storage
-
-USER 1000
+USER 1000:1000
 
 CMD ["node", "dist/main"]
 ENTRYPOINT ["/app/entrypoint.sh"]
@@ -196,17 +254,17 @@ FROM twenty-server AS twenty-server-aws
 
 USER root
 RUN apk add --no-cache aws-cli
-USER 1000
+USER 1000:1000
 
 
 # ===========================================================================
-# Target: twenty (server + frontend)
+# Target: twenty (standalone server + frontend)
 #   docker build --target twenty -f packages/twenty-docker/twenty/Dockerfile .
 # ===========================================================================
 
 FROM twenty-server AS twenty
 
-COPY --chown=1000 --from=twenty-front-build /app/packages/twenty-front/build /app/packages/twenty-server/dist/front
+COPY --chown=1000:1000 --from=twenty-front-build /app/packages/twenty-front/build /app/packages/twenty-server/dist/front
 
 LABEL org.opencontainers.image.description="Self-hosted CRM"
 
@@ -220,7 +278,7 @@ FROM twenty AS twenty-aws
 
 USER root
 RUN apk add --no-cache aws-cli
-USER 1000
+USER 1000:1000
 
 
 # ===========================================================================
@@ -262,11 +320,11 @@ RUN apk add --no-cache \
     redis \
     curl jq su-exec
 
-# Workspace root config
-COPY --from=twenty-server-build /app/package.json /app/yarn.lock /app/.yarnrc.yml /app/
-COPY --from=twenty-server-build /app/tsconfig.base.json /app/nx.json /app/
-COPY --from=twenty-server-build /app/.yarn /app/.yarn
-COPY --from=twenty-server-build /app/node_modules /app/node_modules
+# Workspace root config + production node_modules
+COPY --from=server-prod-deps /app/package.json /app/yarn.lock /app/.yarnrc.yml /app/
+COPY --from=server-prod-deps /app/tsconfig.base.json /app/nx.json /app/
+COPY --from=server-prod-deps /app/.yarn /app/.yarn
+COPY --from=server-prod-deps /app/node_modules /app/node_modules
 
 # Server package (compiled dist + package.json only, no src/)
 COPY --from=twenty-server-build /app/packages/twenty-server/package.json /app/packages/twenty-server/
