@@ -5,7 +5,7 @@
 FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS front-deps
 
 WORKDIR /app
-ENV YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true
+ENV YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true DOCKER_BUILD=1
 
 COPY ./package.json ./yarn.lock ./.yarnrc.yml ./tsconfig.base.json ./nx.json /app/
 COPY ./.yarn/releases /app/.yarn/releases
@@ -18,13 +18,13 @@ COPY ./packages/twenty-front-component-renderer/package.json /app/packages/twent
 COPY ./packages/twenty-sdk/package.json /app/packages/twenty-sdk/
 COPY ./packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
 
-RUN yarn workspaces focus twenty twenty-front twenty-front-component-renderer twenty-ui twenty-shared twenty-sdk twenty-client-sdk && yarn cache clean && npx nx reset
+RUN yarn workspaces focus twenty twenty-front twenty-front-component-renderer twenty-ui twenty-shared twenty-sdk twenty-client-sdk && yarn cache clean
 
 
 FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS server-deps
 
 WORKDIR /app
-ENV YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true
+ENV YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true DOCKER_BUILD=1
 
 COPY ./package.json ./yarn.lock ./.yarnrc.yml ./tsconfig.base.json ./nx.json /app/
 COPY ./.yarn/releases /app/.yarn/releases
@@ -36,47 +36,86 @@ COPY ./packages/twenty-server/patches /app/packages/twenty-server/patches
 COPY ./packages/twenty-shared/package.json /app/packages/twenty-shared/
 COPY ./packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
 
-RUN yarn workspaces focus twenty twenty-server twenty-emails twenty-shared twenty-client-sdk && yarn cache clean && npx nx reset
+RUN yarn workspaces focus twenty twenty-server twenty-emails twenty-shared twenty-client-sdk && yarn cache clean
+
+
+FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS server-prod-deps
+
+WORKDIR /app
+ENV YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true DOCKER_BUILD=1
+
+COPY ./package.json ./yarn.lock ./.yarnrc.yml ./tsconfig.base.json ./nx.json /app/
+COPY ./.yarn/releases /app/.yarn/releases
+COPY ./.yarn/patches /app/.yarn/patches
+
+COPY ./packages/twenty-emails/package.json /app/packages/twenty-emails/
+COPY ./packages/twenty-server/package.json /app/packages/twenty-server/
+COPY ./packages/twenty-server/patches /app/packages/twenty-server/patches
+COPY ./packages/twenty-shared/package.json /app/packages/twenty-shared/
+COPY ./packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
+
+RUN yarn workspaces focus --production twenty-emails twenty-shared twenty-client-sdk twenty-server && yarn cache clean
 
 
 FROM server-deps AS twenty-server-build
 
-COPY ./packages/twenty-emails /app/packages/twenty-emails
+# Build workspace libraries in their own cached layers BEFORE copying twenty-server
 COPY ./packages/twenty-shared /app/packages/twenty-shared
+RUN cd /app/packages/twenty-shared && npx vite build
+
 COPY ./packages/twenty-client-sdk /app/packages/twenty-client-sdk
+RUN cd /app/packages/twenty-client-sdk && npx vite build
+
+COPY ./packages/twenty-emails /app/packages/twenty-emails
+RUN cd /app/packages/twenty-emails && \
+    npx lingui extract --overwrite --clean && \
+    npx lingui compile --typescript && \
+    npx vite build
+
+# Now copy and build twenty-server (edits here do NOT rebuild libs or prod node_modules)
 COPY ./packages/twenty-server /app/packages/twenty-server
 
-RUN npx nx run twenty-server:lingui:extract && \
-    npx nx run twenty-server:lingui:compile && \
-    npx nx run twenty-emails:lingui:extract && \
-    npx nx run twenty-emails:lingui:compile
-
-RUN npx nx run twenty-server:build
-
-# Clean server build output (type declarations, source maps, and compiled tests are not needed at runtime)
-RUN find /app/packages/twenty-server/dist \( -name '*.d.ts' -o -name '*.js.map' \) -delete \
- && rm -rf /app/packages/twenty-server/dist/packages/twenty-server/test
-
-RUN yarn workspaces focus --production twenty-emails twenty-shared twenty-client-sdk twenty-server
+RUN cd /app/packages/twenty-server && \
+    npx lingui extract --overwrite --clean && \
+    npx lingui compile --typescript && \
+    node -e "const fs=require('fs'),p='.swcrc',j=JSON.parse(fs.readFileSync(p,'utf8'));j.sourceMaps=false;fs.writeFileSync(p,JSON.stringify(j,null,2))" && \
+    npx rimraf dist && \
+    npx nest build --path ./tsconfig.build.json && \
+    mkdir -p dist/assets/twenty-client-sdk && \
+    cp ../twenty-client-sdk/package.json dist/assets/twenty-client-sdk/ && \
+    cp -r ../twenty-client-sdk/dist dist/assets/twenty-client-sdk/dist && \
+    rm -rf dist/packages/twenty-server/test
 
 
 FROM front-deps AS twenty-front-build
 
-COPY ./packages/twenty-front /app/packages/twenty-front
-COPY ./packages/twenty-front-component-renderer /app/packages/twenty-front-component-renderer
-COPY ./packages/twenty-ui /app/packages/twenty-ui
+# Build workspace libraries in their own cached layers BEFORE copying twenty-front
 COPY ./packages/twenty-shared /app/packages/twenty-shared
+RUN cd /app/packages/twenty-shared && npx vite build
+
+COPY ./packages/twenty-ui /app/packages/twenty-ui
+RUN cd /app/packages/twenty-ui && npx vite build
+
 COPY ./packages/twenty-sdk /app/packages/twenty-sdk
-COPY ./packages/twenty-client-sdk /app/packages/twenty-client-sdk
-RUN npx nx run twenty-front:lingui:extract && \
-    npx nx run twenty-front:lingui:compile
+RUN cd /app/packages/twenty-sdk && npx vite build -c vite.config.browser.ts
+
+COPY ./packages/twenty-front-component-renderer /app/packages/twenty-front-component-renderer
+RUN cd /app/packages/twenty-front-component-renderer && npx vite build -c vite.config.ts
+
+# Now copy and build twenty-front (edits here do NOT rebuild upstream libs)
+COPY ./packages/twenty-front /app/packages/twenty-front
+
+RUN cd /app/packages/twenty-front && \
+    npx lingui extract --overwrite --clean && \
+    npx lingui compile --typescript
+
 # To skip the memory-intensive frontend build, pre-build on the host:
-#   npx nx build twenty-front
+#   npx vite build
 # The check below will use packages/twenty-front/build/ if it already exists.
 RUN if [ -d /app/packages/twenty-front/build ]; then \
       echo "Using pre-built frontend from host"; \
     else \
-      NODE_OPTIONS="--max-old-space-size=8192" npx nx build twenty-front; \
+      cd /app/packages/twenty-front && NODE_OPTIONS="--max-old-space-size=8192" npx vite build; \
     fi
 
 # Copy local Monaco editor assets and remove dev mock service worker
@@ -119,10 +158,10 @@ ENV TELEMETRY_ENABLED=false \
     ENTERPRISE_API_URL=""
 
 # Workspace root config
-COPY --chown=1000 --from=twenty-server-build /app/package.json /app/yarn.lock /app/.yarnrc.yml /app/
-COPY --chown=1000 --from=twenty-server-build /app/tsconfig.base.json /app/nx.json /app/
-COPY --chown=1000 --from=twenty-server-build /app/.yarn /app/.yarn
-COPY --chown=1000 --from=twenty-server-build /app/node_modules /app/node_modules
+COPY --chown=1000 --from=server-prod-deps /app/package.json /app/yarn.lock /app/.yarnrc.yml /app/
+COPY --chown=1000 --from=server-prod-deps /app/tsconfig.base.json /app/nx.json /app/
+COPY --chown=1000 --from=server-prod-deps /app/.yarn /app/.yarn
+COPY --chown=1000 --from=server-prod-deps /app/node_modules /app/node_modules
 
 # Server package (compiled dist + package.json only, no src/)
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-server/package.json /app/packages/twenty-server/

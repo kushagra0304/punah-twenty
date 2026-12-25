@@ -12,7 +12,6 @@ import {
   searchForWorkspaceRoot,
 } from 'vite';
 import svgr from 'vite-plugin-svgr';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 import { createWywProfilingPlugin } from 'twenty-shared/vite';
 
@@ -73,10 +72,6 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react({
         plugins: [['@lingui/swc-plugin', {}]],
-      }),
-      tsconfigPaths({
-        root: __dirname,
-        projects: ['tsconfig.json'],
       }),
       svgr(),
       lingui({
@@ -143,6 +138,7 @@ export default defineConfig(({ mode }) => {
     build: {
       minify: 'esbuild',
       outDir: 'build',
+      reportCompressedSize: false,
       sourcemap: VITE_BUILD_SOURCEMAP === 'true' ? 'hidden' : false,
       chunkSizeWarningLimit: CHUNK_SIZE_WARNING_LIMIT,
       rollupOptions: {
@@ -242,9 +238,20 @@ export default defineConfig(({ mode }) => {
       },
     },
     resolve: {
-      alias: {
-        path: 'rollup-plugin-node-polyfills/polyfills/path',
-      },
+      alias: [
+        {
+          find: /^@\//,
+          replacement: path.resolve(__dirname, 'src/modules') + '/',
+        },
+        {
+          find: /^~\//,
+          replacement: path.resolve(__dirname, 'src') + '/',
+        },
+        {
+          find: 'path',
+          replacement: 'rollup-plugin-node-polyfills/polyfills/path',
+        },
+      ],
     },
   };
 });

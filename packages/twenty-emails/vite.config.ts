@@ -1,7 +1,6 @@
 import { lingui } from '@lingui/vite-plugin';
 import react from '@vitejs/plugin-react-swc';
 import * as path from 'path';
-import { APP_LOCALES } from 'twenty-shared/translations';
 import { defineConfig } from 'vite';
 import tsconfigPaths from 'vite-tsconfig-paths';
 
@@ -37,13 +36,7 @@ export default defineConfig({
     lib: {
       entry: {
         index: 'src/index.ts',
-        ...Object.values(APP_LOCALES).reduce(
-          (acc, locale) => ({
-            ...acc,
-            [`locales/generated/${locale}`]: `src/locales/generated/${locale}.ts`,
-          }),
-          {},
-        ),
+        'locales/generated/en': 'src/locales/generated/en.ts',
       },
       name: 'twenty-emails',
       formats: ['es', 'cjs'],

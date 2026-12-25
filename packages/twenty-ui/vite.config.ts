@@ -40,6 +40,7 @@ const entryFileNames = (chunk: any, extension: 'cjs' | 'mjs') => {
 
 export default defineConfig(({ command }) => {
   const isBuildCommand = command === 'build';
+  const isDockerBuild = process.env.DOCKER_BUILD === '1';
 
   const tsConfigPath = isBuildCommand
     ? path.resolve(__dirname, './tsconfig.lib.json')
@@ -88,8 +89,7 @@ export default defineConfig(({ command }) => {
         projects: ['tsconfig.json'],
       }),
       svgr(),
-      dts(dtsConfig),
-      checker(checkersConfig),
+      ...(!isDockerBuild ? [dts(dtsConfig), checker(checkersConfig)] : []),
       createWywProfilingPlugin(
         wyw({
           include: [path.resolve(__dirname, 'src') + '/**/*.{ts,tsx}'],
@@ -117,7 +117,7 @@ export default defineConfig(({ command }) => {
       sourcemap: false,
       emptyOutDir: false,
       outDir: './dist',
-      reportCompressedSize: true,
+      reportCompressedSize: !isDockerBuild,
       commonjsOptions: {
         transformMixedEsModules: true,
         interopDefault: true,
@@ -141,18 +141,22 @@ export default defineConfig(({ command }) => {
             format: 'es',
             entryFileNames: (chunk) => entryFileNames(chunk, 'mjs'),
           },
-          {
-            assetFileNames: 'style.css',
-            format: 'cjs',
-            globals: {
-              react: 'React',
-              'react-dom': 'ReactDOM',
-            },
-            interop: 'auto',
-            esModule: true,
-            exports: 'named',
-            entryFileNames: (chunk) => entryFileNames(chunk, 'cjs'),
-          },
+          ...(!isDockerBuild
+            ? [
+                {
+                  assetFileNames: 'style.css',
+                  format: 'cjs' as const,
+                  globals: {
+                    react: 'React',
+                    'react-dom': 'ReactDOM',
+                  },
+                  interop: 'auto' as const,
+                  esModule: true,
+                  exports: 'named' as const,
+                  entryFileNames: (chunk: any) => entryFileNames(chunk, 'cjs'),
+                },
+              ]
+            : []),
         ],
       },
     },

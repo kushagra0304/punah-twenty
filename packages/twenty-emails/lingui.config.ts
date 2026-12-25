@@ -1,6 +1,6 @@
 import { defineConfig } from '@lingui/conf';
 import { formatter } from '@lingui/format-po';
-import { SOURCE_LOCALE } from 'twenty-shared/translations';
+const SOURCE_LOCALE = 'en';
 
 export default defineConfig({
   sourceLocale: 'en',
@@ -15,6 +15,7 @@ export default defineConfig({
     {
       path: '<rootDir>/src/locales/{locale}',
       include: ['src'],
+      exclude: ['**/locales/**'],
     },
   ],
   catalogsMergePath: '<rootDir>/src/locales/generated/{locale}',
