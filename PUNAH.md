@@ -5,7 +5,7 @@ Clean-room **AGPLv3** integration of **Twenty CRM** (pinned to upstream `v2.9.0`
 ## Clean-Room & Licensing Invariant
 
 - **Strict rule:** Never inspect, copy, modify, or depend on any Enterprise-licensed file.
-- Enforced automatically on every push by [.github/workflows/punah-build-image.yml](.github/workflows/punah-build-image.yml) (`clean-room-check` diffs `upstream-v2.9.0...HEAD` and fails if any Enterprise-licensed file was touched).
+- Enforced automatically on every non-doc push by [.github/workflows/punah-build-image.yml](.github/workflows/punah-build-image.yml) (single job `build-and-push`: clean-room step diffs `upstream-v2.9.0...HEAD` and fails if any Enterprise-licensed file was touched before building/pushing the image).
 - Published publicly under **AGPLv3**; container images publish to `ghcr.io/kushagra0304/punah-twenty:latest` (`linux/amd64`).
 
 ## Product & Tenant Model (Model B + Option 1)
