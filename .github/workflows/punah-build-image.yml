@@ -74,7 +74,6 @@ jobs:
     env:
       YARN_ENABLE_TELEMETRY: '0'
       YARN_ENABLE_GLOBAL_CACHE: 'true'
-      YARN_GLOBAL_FOLDER: ${{ runner.temp }}/yarn-global
       NX_DAEMON: 'false'
       NX_NO_CLOUD: 'true'
       DOCKER_BUILD: '1'
@@ -217,6 +216,8 @@ jobs:
 
       - name: Install front workspace dependencies
         if: steps.front-build-cache.outputs.cache-hit != 'true' && steps.nm-cache.outputs.cache-hit != 'true'
+        env:
+          YARN_GLOBAL_FOLDER: ${{ runner.temp }}/yarn-global
         run: |
           mkdir -p "${{ runner.temp }}/yarn-global/cache"
           node .yarn/releases/yarn-4.13.0.cjs workspaces focus \
@@ -329,7 +330,6 @@ jobs:
     env:
       YARN_ENABLE_TELEMETRY: '0'
       YARN_ENABLE_GLOBAL_CACHE: 'true'
-      YARN_GLOBAL_FOLDER: ${{ runner.temp }}/yarn-global
       NX_DAEMON: 'false'
       NX_NO_CLOUD: 'true'
       DOCKER_BUILD: '1'
@@ -470,6 +470,8 @@ jobs:
 
       - name: Install server workspace dependencies
         if: steps.server-dist-cache.outputs.cache-hit != 'true' && steps.nm-cache.outputs.cache-hit != 'true'
+        env:
+          YARN_GLOBAL_FOLDER: ${{ runner.temp }}/yarn-global
         run: |
           mkdir -p "${{ runner.temp }}/yarn-global/cache"
           node .yarn/releases/yarn-4.13.0.cjs workspaces focus \
