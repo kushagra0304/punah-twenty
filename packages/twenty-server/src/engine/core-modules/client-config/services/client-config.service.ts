@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { isNonEmptyString } from '@sniptt/guards';
+import { type Request } from 'express';
 import { isDefined } from 'twenty-shared/utils';
 
 import { StorageDriverType } from 'src/engine/core-modules/file-storage/interfaces/file-storage.interface';
@@ -39,12 +40,32 @@ export class ClientConfigService {
     );
   }
 
-  async getClientConfig(): Promise<ClientConfig> {
+  async getClientConfig(request?: Request): Promise<ClientConfig> {
     const captchaProvider = this.twentyConfigService.get('CAPTCHA_DRIVER');
-    const supportDriver = this.twentyConfigService.get('SUPPORT_DRIVER');
     const calendarBookingPageId = this.twentyConfigService.get(
       'CALENDAR_BOOKING_PAGE_ID',
     );
+    const isPunahSharedHostMode = this.twentyConfigService.get(
+      'PUNAH_SHARED_HOST_MODE',
+    );
+    const rawHostHeader =
+      request?.headers['x-forwarded-host'] ?? request?.headers['host'];
+    const hostHeaderValue = Array.isArray(rawHostHeader)
+      ? rawHostHeader[0]
+      : rawHostHeader;
+    const normalizedRequestHost = hostHeaderValue
+      ?.split(',')[0]
+      ?.trim()
+      ?.replace(/:\d+$/, '');
+    const frontDomain =
+      isPunahSharedHostMode && isNonEmptyString(normalizedRequestHost)
+        ? normalizedRequestHost
+        : this.domainServerConfigService.getFrontUrl().hostname;
+    const rawAppVersion = this.twentyConfigService.get('APP_VERSION');
+    const appVersion =
+      isPunahSharedHostMode && isDefined(rawAppVersion)
+        ? rawAppVersion.replace(/-punah.*$/i, '')
+        : rawAppVersion;
 
     const availableModels =
       this.aiModelRegistryService.getAdminFilteredModels();
@@ -152,7 +173,7 @@ export class ClientConfigService {
     }
 
     const clientConfig: ClientConfig = {
-      appVersion: this.twentyConfigService.get('APP_VERSION'),
+      appVersion,
       billing: {
         isBillingEnabled: this.twentyConfigService.get('IS_BILLING_ENABLED'),
         billingUrl: this.twentyConfigService.get('BILLING_PLAN_REQUIRED_LINK'),
@@ -183,25 +204,16 @@ export class ClientConfigService {
       isMultiWorkspaceEnabled: this.twentyConfigService.get(
         'IS_MULTIWORKSPACE_ENABLED',
       ),
-      isPunahSharedHostMode: this.twentyConfigService.get(
-        'PUNAH_SHARED_HOST_MODE',
-      ),
+      isPunahSharedHostMode,
       isEmailVerificationRequired: this.twentyConfigService.get(
         'IS_EMAIL_VERIFICATION_REQUIRED',
       ),
       defaultSubdomain: this.twentyConfigService.get('DEFAULT_SUBDOMAIN'),
-      frontDomain: this.domainServerConfigService.getFrontUrl().hostname,
+      frontDomain,
       support: {
-        supportDriver: supportDriver ? supportDriver : SupportDriver.NONE,
-        supportFrontChatId: this.twentyConfigService.get(
-          'SUPPORT_FRONT_CHAT_ID',
-        ),
+        supportDriver: SupportDriver.NONE,
       },
-      sentry: {
-        environment: this.twentyConfigService.get('SENTRY_ENVIRONMENT'),
-        release: this.twentyConfigService.get('APP_VERSION'),
-        dsn: this.twentyConfigService.get('SENTRY_FRONT_DSN'),
-      },
+      sentry: {},
       captcha: {
         provider: captchaProvider ? captchaProvider : undefined,
         siteKey: this.twentyConfigService.get('CAPTCHA_SITE_KEY'),
@@ -242,9 +254,7 @@ export class ClientConfigService {
         this.twentyConfigService.get('STORAGE_TYPE') ===
           StorageDriverType.S_3 &&
         isNonEmptyString(this.twentyConfigService.get('INBOUND_EMAIL_DOMAIN')),
-      allowRequestsToTwentyIcons: this.twentyConfigService.get(
-        'ALLOW_REQUESTS_TO_TWENTY_ICONS',
-      ),
+      allowRequestsToTwentyIcons: false,
       calendarBookingPageId: isNonEmptyString(calendarBookingPageId)
         ? calendarBookingPageId
         : undefined,

@@ -1,9 +1,11 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 
+import { isPunahSharedHostModeState } from '@/client-config/states/isPunahSharedHostModeState';
 import { SettingsProtectedRouteWrapper } from '@/settings/components/SettingsProtectedRouteWrapper';
 import { SettingsSkeletonLoader } from '@/settings/components/SettingsSkeletonLoader';
 import { SettingPublicDomain } from '@/settings/domains/components/SettingPublicDomain';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
 import { PermissionFlagType } from '~/generated-metadata/graphql';
@@ -594,7 +596,10 @@ type SettingsRoutesProps = {
   isAdminPageEnabled?: boolean;
 };
 
-export const SettingsRoutes = ({ isAdminPageEnabled }: SettingsRoutesProps) => (
+export const SettingsRoutes = ({ isAdminPageEnabled }: SettingsRoutesProps) => {
+  const isPunahSharedHostMode = useAtomStateValue(isPunahSharedHostModeState);
+
+  return (
   <Suspense fallback={<SettingsSkeletonLoader />}>
     <Routes>
       <Route path={SettingsPath.ProfilePage} element={<SettingsProfile />} />
@@ -1004,15 +1009,21 @@ export const SettingsRoutes = ({ isAdminPageEnabled }: SettingsRoutesProps) => (
         </>
       )}
 
-      <Route
-        element={
-          <SettingsProtectedRouteWrapper
-            settingsPermission={PermissionFlagType.WORKSPACE}
+      {!isPunahSharedHostMode && (
+        <Route
+          element={
+            <SettingsProtectedRouteWrapper
+              settingsPermission={PermissionFlagType.WORKSPACE}
+            />
+          }
+        >
+          <Route
+            path={SettingsPath.Community}
+            element={<SettingsCommunity />}
           />
-        }
-      >
-        <Route path={SettingsPath.Community} element={<SettingsCommunity />} />
-      </Route>
+        </Route>
+      )}
     </Routes>
   </Suspense>
-);
+  );
+};

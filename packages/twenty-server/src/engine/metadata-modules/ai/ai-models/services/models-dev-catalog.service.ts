@@ -1,8 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 
 import { inferAiSdkPackage } from 'twenty-shared/ai';
 
-import { MODELS_DEV_API_URL } from 'src/engine/metadata-modules/ai/ai-models/constants/models-dev.const';
 import { type ModelsDevData } from 'src/engine/metadata-modules/ai/ai-models/types/models-dev-data.type';
 
 export type ModelsDevModelSuggestion = {
@@ -26,8 +25,6 @@ export type ModelsDevProviderSuggestion = {
   npm: string;
 };
 
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-
 const NON_LANGUAGE_PATTERNS = [
   'embed',
   'tts',
@@ -42,9 +39,7 @@ const NON_LANGUAGE_PATTERNS = [
 
 @Injectable()
 export class ModelsDevCatalogService {
-  private readonly logger = new Logger(ModelsDevCatalogService.name);
   private cache: ModelsDevData | null = null;
-  private cacheTimestamp = 0;
 
   async getProviderSuggestions(): Promise<ModelsDevProviderSuggestion[]> {
     const data = await this.getCachedData();
@@ -103,36 +98,7 @@ export class ModelsDevCatalogService {
   }
 
   private async getCachedData(): Promise<ModelsDevData | null> {
-    const now = Date.now();
-
-    if (this.cache && now - this.cacheTimestamp < CACHE_TTL_MS) {
-      return this.cache;
-    }
-
-    try {
-      const response = await fetch(MODELS_DEV_API_URL, {
-        signal: AbortSignal.timeout(15000),
-      });
-
-      if (!response.ok) {
-        this.logger.warn(
-          `models.dev API returned ${response.status}, using cached data`,
-        );
-
-        return this.cache;
-      }
-
-      this.cache = await response.json();
-      this.cacheTimestamp = now;
-
-      return this.cache;
-    } catch (error) {
-      this.logger.warn(
-        `Failed to fetch models.dev: ${error instanceof Error ? error.message : String(error)}`,
-      );
-
-      return this.cache;
-    }
+    return this.cache;
   }
 
   private isLanguageModel(modelId: string): boolean {

@@ -16,15 +16,15 @@ const registerInterFonts = (() => {
           family: 'Inter',
           fonts: [
             {
-              src: 'https://fonts.gstatic.com/s/inter/v19/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfMZg.ttf',
+              src: `${window.location.origin}/fonts/Inter-400.ttf`,
               fontWeight: 400,
             },
             {
-              src: 'https://fonts.gstatic.com/s/inter/v19/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuI6fMZg.ttf',
+              src: `${window.location.origin}/fonts/Inter-500.ttf`,
               fontWeight: 500,
             },
             {
-              src: 'https://fonts.gstatic.com/s/inter/v19/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuGKYMZg.ttf',
+              src: `${window.location.origin}/fonts/Inter-600.ttf`,
               fontWeight: 600,
             },
           ],

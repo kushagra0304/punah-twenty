@@ -660,7 +660,7 @@ export class AuthService {
 
     const user = await this.userRepository.findOne({
       where: { id: userId },
-      relations: { userWorkspaces: true },
+      relations: { userWorkspaces: { workspace: true } },
     });
 
     if (!user) {
@@ -709,10 +709,16 @@ export class AuthService {
       },
     );
 
+    const link = isDefined(firstUserWorkspace.workspace)
+      ? this.workspaceDomainsService
+          .buildWorkspaceURL({ workspace: firstUserWorkspace.workspace })
+          .toString()
+      : this.domainServerConfigService.getBaseUrl().toString();
+
     const emailTemplate = PasswordUpdateNotifyEmail({
       userName: `${user.firstName} ${user.lastName}`,
       email: user.email,
-      link: this.domainServerConfigService.getBaseUrl().toString(),
+      link,
       locale: firstUserWorkspace.locale,
     });
 

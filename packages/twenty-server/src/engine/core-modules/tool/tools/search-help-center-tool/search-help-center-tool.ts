@@ -34,13 +34,19 @@ export class SearchHelpCenterTool implements Tool {
 
       const useDirectApi = MINTLIFY_API_KEY && MINTLIFY_SUBDOMAIN;
 
-      const endpoint = useDirectApi
-        ? `https://api-dsc.mintlify.com/v1/search/${MINTLIFY_SUBDOMAIN}`
-        : 'https://twenty-help-search.com/search/twenty';
+      if (!useDirectApi) {
+        return {
+          success: false,
+          message: 'Help center search is disabled',
+          result: [],
+        };
+      }
+
+      const endpoint = `https://api-dsc.mintlify.com/v1/search/${MINTLIFY_SUBDOMAIN}`;
 
       const headers = {
         'Content-Type': 'application/json',
-        ...(useDirectApi && { Authorization: `Bearer ${MINTLIFY_API_KEY}` }),
+        Authorization: `Bearer ${MINTLIFY_API_KEY}`,
       };
 
       const httpClient = this.secureHttpClientService.getHttpClient();

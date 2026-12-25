@@ -1,4 +1,3 @@
-import { useGetAvailablePackages } from '@/logic-functions/hooks/useGetAvailablePackages';
 import { useGetLogicFunctionSourceCode } from '@/logic-functions/hooks/useGetLogicFunctionSourceCode';
 import { useGetOneLogicFunction } from '@/logic-functions/hooks/useGetOneLogicFunction';
 import { type WorkflowCodeAction } from '@/workflow/types/Workflow';
@@ -7,9 +6,6 @@ import { WorkflowStepBody } from '@/workflow/workflow-steps/components/WorkflowS
 import { WorkflowEditActionCodeFields } from '@/workflow/workflow-steps/workflow-actions/code-action/components/WorkflowEditActionCodeFields';
 import { getWrongExportedFunctionMarkers } from '@/workflow/workflow-steps/workflow-actions/code-action/utils/getWrongExportedFunctionMarkers';
 import { styled } from '@linaria/react';
-import { type Monaco } from '@monaco-editor/react';
-import { type editor } from 'monaco-editor';
-import { AutoTypings } from 'monaco-editor-auto-typings';
 import { CodeEditor } from 'twenty-ui/input';
 
 const StyledCodeEditorContainer = styled.div`
@@ -26,10 +22,6 @@ export const WorkflowReadonlyActionCode = ({
 }: WorkflowReadonlyActionCodeProps) => {
   const logicFunctionId = action.settings.input.logicFunctionId;
 
-  const { availablePackages } = useGetAvailablePackages({
-    id: logicFunctionId,
-  });
-
   const { logicFunction } = useGetOneLogicFunction({
     id: logicFunctionId,
   });
@@ -37,19 +29,6 @@ export const WorkflowReadonlyActionCode = ({
   const { sourceHandlerCode, loading } = useGetLogicFunctionSourceCode({
     logicFunctionId,
   });
-
-  const handleEditorDidMount = async (
-    editor: editor.IStandaloneCodeEditor,
-    monaco: Monaco,
-  ) => {
-    await AutoTypings.create(editor, {
-      monaco,
-      preloadPackages: true,
-      onlySpecifiedPackages: true,
-      versions: availablePackages,
-      debounceDuration: 0,
-    });
-  };
 
   if (loading) {
     return null;
@@ -70,7 +49,6 @@ export const WorkflowReadonlyActionCode = ({
             height={343}
             value={sourceHandlerCode ?? undefined}
             language="typescript"
-            onMount={handleEditorDidMount}
             setMarkers={getWrongExportedFunctionMarkers}
             options={{
               readOnly: true,

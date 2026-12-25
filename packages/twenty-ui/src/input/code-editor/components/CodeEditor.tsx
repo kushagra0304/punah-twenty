@@ -1,5 +1,9 @@
 import { styled } from '@linaria/react';
-import Editor, { type EditorProps, type Monaco } from '@monaco-editor/react';
+import Editor, {
+  loader,
+  type EditorProps,
+  type Monaco,
+} from '@monaco-editor/react';
 import { Loader } from '@ui/feedback/loader/components/Loader';
 import { ResizeHandle } from '@ui/layout/resize-handle/components/ResizeHandle';
 import { BASE_CODE_EDITOR_THEME_ID } from '@ui/input/code-editor/constants/BaseCodeEditorThemeId';
@@ -9,6 +13,8 @@ import { ThemeContext, themeCssVariables } from '@ui/theme-constants';
 import { type editor } from 'monaco-editor';
 import { type KeyboardEvent, useContext, useState } from 'react';
 import { isDefined } from 'twenty-shared/utils';
+
+loader.config({ paths: { vs: '/monaco/vs' } });
 
 type CodeEditorVariant = 'default' | 'with-header' | 'borderless';
 

@@ -1,7 +1,3 @@
-import {
-  setSessionId,
-  useEventTracker,
-} from '@/analytics/hooks/useEventTracker';
 import { useExecuteTasksOnAnyLocationChange } from '@/app/hooks/useExecuteTasksOnAnyLocationChange';
 import { isAppEffectRedirectEnabledState } from '@/app/states/isAppEffectRedirectEnabledState';
 import { ONBOARDING_PATHS } from '@/auth/constants/OnboardingPaths';
@@ -43,12 +39,10 @@ import {
 } from 'react-router-dom';
 import { AppBasePath, AppPath, SidePanelPages } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
-import { AnalyticsType } from '~/generated-metadata/graphql';
 import { usePageChangeEffectNavigateLocation } from '~/hooks/usePageChangeEffectNavigateLocation';
 import { getPageLayoutIdForLocation } from '~/modules/app/utils/getPageLayoutIdForLocation';
 import { useInitializeQueryParamState } from '~/modules/app/hooks/useInitializeQueryParamState';
 import { isMatchingLocation } from '~/utils/isMatchingLocation';
-import { getPageTitleFromPath } from '~/utils/title-utils';
 
 const AUTH_AND_ONBOARDING_PATHS = [
   ...ONGOING_USER_CREATION_PATHS,
@@ -68,8 +62,6 @@ export const PageChangeEffect = () => {
 
   const pageChangeEffectNavigateLocation =
     usePageChangeEffectNavigateLocation();
-
-  const eventTracker = useEventTracker();
 
   const { initializeQueryParamState } = useInitializeQueryParamState();
 
@@ -397,23 +389,6 @@ export const PageChangeEffect = () => {
     openNewRecordTitleCell,
     store,
   ]);
-
-  useEffect(() => {
-    setTimeout(() => {
-      setSessionId();
-      eventTracker(AnalyticsType['PAGEVIEW'], {
-        name: getPageTitleFromPath(location.pathname),
-        properties: {
-          pathname: location.pathname,
-          locale: navigator.language,
-          userAgent: window.navigator.userAgent,
-          href: window.location.href,
-          referrer: document.referrer,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        },
-      });
-    }, 500);
-  }, [eventTracker, location.pathname]);
 
   const { requestFreshCaptchaToken } = useRequestFreshCaptchaToken();
   const isCaptchaScriptLoaded = useAtomStateValue(isCaptchaScriptLoadedState);

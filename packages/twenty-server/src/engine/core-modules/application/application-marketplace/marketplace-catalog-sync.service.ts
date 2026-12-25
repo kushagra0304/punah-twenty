@@ -18,9 +18,8 @@ export class MarketplaceCatalogSyncService {
   ) {}
 
   async syncCatalog(): Promise<void> {
-    await this.syncRegistryApps();
-
-    this.logger.log('Marketplace catalog sync completed');
+    this.logger.log('Marketplace catalog sync is disabled');
+    return;
   }
 
   private async syncRegistryApps(): Promise<void> {

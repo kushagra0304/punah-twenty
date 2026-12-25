@@ -8,7 +8,6 @@ import { Avatar, IconLink } from 'twenty-ui/display';
 import { ThemeContext, themeCssVariables } from 'twenty-ui/theme-constants';
 import { Chip, ChipAccent, ChipSize, ChipVariant } from 'twenty-ui/components';
 import { Checkbox } from 'twenty-ui/input';
-import { getLogoUrlFromDomainName } from 'twenty-shared/utils';
 
 const StyledRow = styled.div`
   display: flex;
@@ -101,8 +100,6 @@ export const BackgroundMockTableRow = ({
 }: BackgroundMockTableRowProps) => {
   const { theme } = useContext(ThemeContext);
 
-  const logoUrl = getLogoUrlFromDomainName(company.domainName);
-
   return (
     <StyledRow>
       <StyledDragHandleColumn />
@@ -119,7 +116,7 @@ export const BackgroundMockTableRow = ({
           leftComponent={
             <Avatar
               type="squared"
-              avatarUrl={logoUrl}
+              avatarUrl={undefined}
               placeholder={company.name}
               placeholderColorSeed={company.id}
               size="md"

@@ -1,4 +1,6 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Req, UseGuards } from '@nestjs/common';
+
+import { type Request } from 'express';
 
 import { type ClientConfig } from 'src/engine/core-modules/client-config/client-config.entity';
 import { ClientConfigService } from 'src/engine/core-modules/client-config/services/client-config.service';
@@ -11,7 +13,7 @@ export class ClientConfigController {
 
   @Get()
   @UseGuards(PublicEndpointGuard, NoPermissionGuard)
-  async getClientConfig(): Promise<ClientConfig> {
-    return this.clientConfigService.getClientConfig();
+  async getClientConfig(@Req() request: Request): Promise<ClientConfig> {
+    return this.clientConfigService.getClientConfig(request);
   }
 }

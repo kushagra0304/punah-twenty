@@ -38,6 +38,18 @@ Clean-room **AGPLv3** integration of **Twenty CRM** (pinned to upstream `v2.9.0`
   - White-label UI: `index.html`, `PageTitle.tsx`, `SignInUp.tsx`, `SignInUpGlobalScopeForm.tsx` (**Sign in via App Portal**), `NavigationDrawerOtherSection.tsx` (**Back to apps**), `useSettingsNavigationItems.tsx`.
 - **Upstream build fix:** Bumped unpublished `node-ical@0.20.1` → `0.21.0` in `packages/twenty-server/package.json` & `yarn.lock` (matching upstream Twenty).
 
+## Privacy & Zero-Phone-Home Hardening
+
+- **Telemetry & Analytics Disabled:** Outbound telemetry and analytics calls are removed/disabled at runtime (`TELEMETRY_ENABLED=false`, `ANALYTICS_ENABLED=false`).
+- **External Lookups Removed:** Requests to upstream icons, companies, and help-search services are removed/disabled (`ALLOW_REQUESTS_TO_TWENTY_ICONS=false`).
+- **Background Crons Disabled:** Background npm version-check and enterprise API crons are disabled (`ENTERPRISE_API_URL=""`).
+- **Email Hardening:** Outbound email tracking pixels and upstream branding are removed, with neutral default sender name (`EMAIL_FROM_NAME=CRM`).
+- **Self-Hosted Assets:** Fonts and Monaco editor assets (`/monaco/vs`) are bundled locally instead of loaded from third-party CDNs; dev `mockServiceWorker.js` is stripped from production builds.
+- **Document Previews:** External Microsoft Office online document preview embeds are removed.
+- **Host-Scoped Client Config:** `/client-config` responses are scoped to the requesting host and omit unnecessary upstream metadata; server `*.js.map` source maps are stripped from the build output.
+- **Build Telemetry & Neutral Metadata:** Yarn telemetry is disabled in `.yarnrc.yml` (`enableTelemetry: false`) and Docker build stages (`YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true`). CI builds with neutral `APP_VERSION=2.9.0` and neutral OCI image description (`Self-hosted CRM`).
+- **Network Egress Lock-Down:** Production Caddy and Docker Compose `extra_hosts` lock down remaining upstream domains at the network layer (see `../punah/docs/deployment.md`).
+
 ## Build & Deployment
 
 - **CI/CD:** Pushing to `main` builds and pushes `ghcr.io/kushagra0304/punah-twenty:latest` via GitHub Actions (use `[skip ci]` in commit message for doc-only commits).

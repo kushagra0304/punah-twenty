@@ -36,9 +36,6 @@ export const metadataModuleFactory = async (
     buildSchemaOptions: {
       orphanedTypes: [ClientConfig],
     },
-    renderGraphiQL() {
-      return renderApolloPlayground({ path: 'metadata' });
-    },
     resolvers: { JSON: GraphQLJSON },
     plugins: [
       ...(Sentry.isInitialized() ? [useSentryTracing()] : []),

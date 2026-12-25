@@ -1,6 +1,5 @@
 import { Trans } from '@lingui/react';
 import { BaseEmail } from 'src/components/BaseEmail';
-import { CallToAction } from 'src/components/CallToAction';
 import { MainText } from 'src/components/MainText';
 import { Title } from 'src/components/Title';
 import { createI18nInstance } from 'src/utils/i18n.utils';
@@ -42,14 +41,8 @@ export const CleanSuspendedWorkspaceEmail = ({
         <Trans id="All data in this workspace has been permanently deleted." />
         <br />
         <br />
-        <Trans id="If you wish to use Twenty again, you can create a new workspace." />
+        <Trans id="If you wish to use CRM again, you can create a new workspace." />
       </MainText>
-      <br />
-      <CallToAction
-        href="https://app.twenty.com/"
-        value={i18n._('Create a new workspace')}
-      />
-      <br />
       <br />
     </BaseEmail>
   );

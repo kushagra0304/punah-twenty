@@ -7,20 +7,13 @@ import { useBillingWording } from '@/settings/billing/hooks/useBillingWording';
 import { useCurrentBillingFlags } from '@/settings/billing/hooks/useCurrentBillingFlags';
 import { useCurrentResourceCredit } from '@/settings/billing/hooks/useCurrentResourceCredit';
 import { useGetResourceCreditUsage } from '@/settings/billing/hooks/useGetResourceCreditUsage';
-import { getDocumentationUrl } from '@/support/utils/getDocumentationUrl';
 import { useSubscriptionStatus } from '@/workspace/hooks/useSubscriptionStatus';
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { useContext } from 'react';
-import { DOCUMENTATION_PATHS } from 'twenty-shared/constants';
 import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
-import {
-  H2Title,
-  HorizontalSeparator,
-  IconChartBar,
-  IconExternalLink,
-} from 'twenty-ui/display';
+import { H2Title, HorizontalSeparator, IconChartBar } from 'twenty-ui/display';
 import { ProgressBar } from 'twenty-ui/feedback';
 import { Button } from 'twenty-ui/input';
 import { Section } from 'twenty-ui/layout';
@@ -129,19 +122,6 @@ export const SettingsBillingCreditsSection = ({
               variant="secondary"
             />
           </UndecoratedLink>
-          <Button
-            Icon={IconExternalLink}
-            title={t`How credits work`}
-            variant="secondary"
-            onClick={() =>
-              window.open(
-                getDocumentationUrl({
-                  path: DOCUMENTATION_PATHS.USER_GUIDE_BILLING_CAPABILITIES_CREDITS,
-                }),
-                '_blank',
-              )
-            }
-          />
         </StyledCreditUsageFooterActions>
       </Section>
       <Section>

@@ -5,6 +5,7 @@
 FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS front-deps
 
 WORKDIR /app
+ENV YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true
 
 COPY ./package.json ./yarn.lock ./.yarnrc.yml ./tsconfig.base.json ./nx.json /app/
 COPY ./.yarn/releases /app/.yarn/releases
@@ -23,6 +24,7 @@ RUN yarn workspaces focus twenty twenty-front twenty-front-component-renderer tw
 FROM node:24.15.0-alpine3.23@sha256:d1b3b4da11eefd5941e7f0b9cf17783fc99d9c6fc34884a665f40a06dbdfc94f AS server-deps
 
 WORKDIR /app
+ENV YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true
 
 COPY ./package.json ./yarn.lock ./.yarnrc.yml ./tsconfig.base.json ./nx.json /app/
 COPY ./.yarn/releases /app/.yarn/releases
@@ -51,9 +53,8 @@ RUN npx nx run twenty-server:lingui:extract && \
 
 RUN npx nx run twenty-server:build
 
-# Clean server build output (type declarations and compiled tests are not needed at runtime;
-# source maps are kept because twenty-infra extracts them from the image for Sentry uploads)
-RUN find /app/packages/twenty-server/dist -name '*.d.ts' -delete \
+# Clean server build output (type declarations, source maps, and compiled tests are not needed at runtime)
+RUN find /app/packages/twenty-server/dist \( -name '*.d.ts' -o -name '*.js.map' \) -delete \
  && rm -rf /app/packages/twenty-server/dist/packages/twenty-server/test
 
 RUN yarn workspaces focus --production twenty-emails twenty-shared twenty-client-sdk twenty-server
@@ -78,6 +79,19 @@ RUN if [ -d /app/packages/twenty-front/build ]; then \
       NODE_OPTIONS="--max-old-space-size=8192" npx nx build twenty-front; \
     fi
 
+# Copy local Monaco editor assets and remove dev mock service worker
+RUN rm -rf /app/packages/twenty-front/build/monaco && \
+    mkdir -p /app/packages/twenty-front/build/monaco && \
+    if [ -d /app/node_modules/monaco-editor/min/vs ]; then \
+      cp -r /app/node_modules/monaco-editor/min/vs /app/packages/twenty-front/build/monaco/vs; \
+    elif [ -d /app/packages/twenty-front/node_modules/monaco-editor/min/vs ]; then \
+      cp -r /app/packages/twenty-front/node_modules/monaco-editor/min/vs /app/packages/twenty-front/build/monaco/vs; \
+    else \
+      echo "ERROR: monaco-editor/min/vs not found" >&2; \
+      exit 1; \
+    fi && \
+    rm -f /app/packages/twenty-front/build/mockServiceWorker.js
+
 
 # ===========================================================================
 # Target: twenty-server (server only, no frontend)
@@ -98,6 +112,11 @@ WORKDIR /app/packages/twenty-server
 
 ARG APP_VERSION
 ENV APP_VERSION=$APP_VERSION
+ENV TELEMETRY_ENABLED=false \
+    ALLOW_REQUESTS_TO_TWENTY_ICONS=false \
+    ANALYTICS_ENABLED=false \
+    EMAIL_FROM_NAME=CRM \
+    ENTERPRISE_API_URL=""
 
 # Workspace root config
 COPY --chown=1000 --from=twenty-server-build /app/package.json /app/yarn.lock /app/.yarnrc.yml /app/
@@ -118,8 +137,7 @@ COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-emails/dist /a
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-client-sdk/package.json /app/packages/twenty-client-sdk/
 COPY --chown=1000 --from=twenty-server-build /app/packages/twenty-client-sdk/dist /app/packages/twenty-client-sdk/dist
 
-LABEL org.opencontainers.image.source=https://github.com/twentyhq/twenty
-LABEL org.opencontainers.image.description="Twenty server image (no frontend)."
+LABEL org.opencontainers.image.description="Self-hosted CRM"
 
 RUN mkdir -p /app/.local-storage /app/packages/twenty-server/.local-storage && \
     chown 1000:1000 /app/.local-storage /app/packages/twenty-server/.local-storage
@@ -151,7 +169,7 @@ FROM twenty-server AS twenty
 
 COPY --chown=1000 --from=twenty-front-build /app/packages/twenty-front/build /app/packages/twenty-server/dist/front
 
-LABEL org.opencontainers.image.description="Twenty image with backend and frontend."
+LABEL org.opencontainers.image.description="Self-hosted CRM"
 
 
 # ===========================================================================
@@ -257,7 +275,6 @@ ENV PG_DATABASE_URL=postgres://twenty:twenty@localhost:5432/default \
 EXPOSE 2020
 VOLUME ["/data/postgres", "/app/packages/twenty-server/.local-storage"]
 
-LABEL org.opencontainers.image.source=https://github.com/twentyhq/twenty
-LABEL org.opencontainers.image.description="All-in-one Twenty image for local development and SDK usage. Includes PostgreSQL, Redis, server, and worker."
+LABEL org.opencontainers.image.description="Self-hosted CRM"
 
 ENTRYPOINT ["/init"]

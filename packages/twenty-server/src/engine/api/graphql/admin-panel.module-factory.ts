@@ -28,9 +28,6 @@ export const adminPanelModuleFactory = async (
     include: [AdminPanelGraphQLApiModule],
     resolverSchemaScope: 'admin',
     buildSchemaOptions: {},
-    renderGraphiQL() {
-      return renderApolloPlayground({ path: 'admin-panel' });
-    },
     resolvers: { JSON: GraphQLJSON },
     plugins: [
       ...(Sentry.isInitialized() ? [useSentryTracing()] : []),

@@ -43,6 +43,7 @@ const bootstrap = async () => {
         }
       : {}),
   });
+  app.disable('x-powered-by');
   const logger = app.get(LoggerService);
   const twentyConfigService = app.get(TwentyConfigService);
 

@@ -214,6 +214,7 @@ const useSettingsNavigationItems = (): SettingsNavigationSection[] => {
             window.open(
               getDocumentationUrl({ locale: currentWorkspaceMember?.locale }),
               '_blank',
+              'noopener,noreferrer',
             ),
           Icon: IconHelpCircle,
           isHidden: isPunahSharedHostMode,

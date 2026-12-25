@@ -5,7 +5,12 @@ import { useDebouncedCallback } from 'use-debounce';
 
 export const useRedirect = () => {
   const redirect = useDebouncedCallback((url: string, target?: string) => {
-    window.open(url, target ?? '_self');
+    const resolvedTarget = target ?? '_self';
+    window.open(
+      url,
+      resolvedTarget,
+      resolvedTarget === '_blank' ? 'noopener,noreferrer' : undefined,
+    );
   }, 1);
 
   return {

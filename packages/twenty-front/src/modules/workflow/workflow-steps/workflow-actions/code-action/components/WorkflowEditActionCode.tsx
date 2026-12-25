@@ -1,4 +1,3 @@
-import { useGetAvailablePackages } from '@/logic-functions/hooks/useGetAvailablePackages';
 import { useLogicFunctionForm } from '@/logic-functions/hooks/useLogicFunctionForm';
 import { useFullScreenModal } from '@/ui/layout/fullscreen/hooks/useFullScreenModal';
 import { type BreadcrumbProps } from '@/ui/navigation/bread-crumb/components/Breadcrumb';
@@ -32,9 +31,6 @@ import { LogicFunctionTestInputInitEffect } from '@/logic-functions/components/L
 import { useExecuteLogicFunction } from '@/logic-functions/hooks/useExecuteLogicFunction';
 import { WorkflowStepFooter } from '@/workflow/workflow-steps/components/WorkflowStepFooter';
 import { CODE_ACTION } from '@/workflow/workflow-steps/workflow-actions/constants/actions/CodeAction';
-import { type Monaco } from '@monaco-editor/react';
-import { type editor } from 'monaco-editor';
-import { AutoTypings } from 'monaco-editor-auto-typings';
 import { useState } from 'react';
 import { Key } from 'ts-key-enum';
 import {
@@ -126,10 +122,6 @@ export const WorkflowEditActionCode = ({
   } = useExecuteLogicFunction({
     logicFunctionId,
     callback: updateOutputSchemaFromTestResult,
-  });
-
-  const { availablePackages } = useGetAvailablePackages({
-    id: logicFunctionId,
   });
 
   const [functionInput, setFunctionInput] =
@@ -225,19 +217,6 @@ export const WorkflowEditActionCode = ({
     }
 
     await executeLogicFunction();
-  };
-
-  const handleEditorDidMount = async (
-    editor: editor.IStandaloneCodeEditor,
-    monaco: Monaco,
-  ) => {
-    await AutoTypings.create(editor, {
-      monaco,
-      preloadPackages: true,
-      onlySpecifiedPackages: true,
-      versions: availablePackages,
-      debounceDuration: 0,
-    });
   };
 
   const updateAction = useDebouncedCallback(
@@ -352,7 +331,6 @@ export const WorkflowEditActionCode = ({
           value={formValues.sourceHandlerCode}
           language="typescript"
           onChange={handleCodeChange}
-          onMount={handleEditorDidMount}
           setMarkers={getWrongExportedFunctionMarkers}
           options={{
             readOnly: actionOptions.readonly,
@@ -392,7 +370,6 @@ export const WorkflowEditActionCode = ({
               <WorkflowCodeEditor
                 value={formValues.sourceHandlerCode}
                 onChange={handleCodeChange}
-                onMount={handleEditorDidMount}
                 options={{
                   readOnly: actionOptions.readonly,
                   domReadOnly: actionOptions.readonly,

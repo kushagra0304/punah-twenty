@@ -1,16 +1,13 @@
-import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { SettingsEmptyPlaceholder } from '@/settings/components/SettingsEmptyPlaceholder';
 import {
   StyledActionTableCell,
   StyledNameTableCell,
 } from '@/settings/data-model/object-details/components/SettingsObjectItemTableRowStyledComponents';
 import { SettingsPublicDomainsListCard } from '@/settings/domains/components/SettingsPublicDomainsListCard';
-import { getDocumentationUrl } from '@/support/utils/getDocumentationUrl';
 import { Table } from '@/ui/layout/table/components/Table';
 import { TableCell } from '@/ui/layout/table/components/TableCell';
 import { TableHeader } from '@/ui/layout/table/components/TableHeader';
 import { TableRow } from '@/ui/layout/table/components/TableRow';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useQuery } from '@apollo/client/react';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
@@ -21,7 +18,6 @@ import { getSettingsPath } from 'twenty-shared/utils';
 import {
   CommandBlock,
   H2Title,
-  IconArrowUpRight,
   IconChevronRight,
   IconCopy,
   InlineBanner,
@@ -43,12 +39,6 @@ import { getApplicationDescriptionSummary } from '~/pages/settings/applications/
 import { ApplicationDisplay } from '@/applications/components/ApplicationDisplay';
 import { useIsFeatureEnabled } from '@/workspace/hooks/useIsFeatureEnabled';
 
-const StyledButtonContainer = styled.div`
-  display: flex;
-  justify-content: flex-end;
-  margin-top: ${themeCssVariables.spacing[2]};
-`;
-
 const StyledSearchInputContainer = styled.div`
   padding-bottom: ${themeCssVariables.spacing[2]};
 `;
@@ -63,7 +53,6 @@ const NPM_PACKAGES_GRID_COLUMNS = '200px 1fr 36px';
 export const SettingsApplicationsDeveloperTab = () => {
   const { t } = useLingui();
   const { theme } = useContext(ThemeContext);
-  const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
 
   const [displayNotVettedApps, setDisplayNotVettedApps] = useState(false);
 
@@ -104,9 +93,9 @@ export const SettingsApplicationsDeveloperTab = () => {
 
   const createCommands = [
     // oxlint-disable-next-line lingui/no-unlocalized-strings
-    'npx create-twenty-app@latest my-twenty-app',
+    'mkdir my-crm-app',
     // oxlint-disable-next-line lingui/no-unlocalized-strings
-    'cd my-twenty-app',
+    'cd my-crm-app',
   ];
 
   const createCopyButton = (
@@ -137,23 +126,6 @@ export const SettingsApplicationsDeveloperTab = () => {
           description={t`You can either create a private app or share it to others`}
         />
         <CommandBlock commands={createCommands} button={createCopyButton} />
-        <StyledButtonContainer>
-          <Button
-            Icon={IconArrowUpRight}
-            variant={'secondary'}
-            size={'small'}
-            title={t`Read documentation`}
-            onClick={() =>
-              window.open(
-                getDocumentationUrl({
-                  locale: currentWorkspaceMember?.locale,
-                  path: '/developers/extend/apps/getting-started',
-                }),
-                '_blank',
-              )
-            }
-          />
-        </StyledButtonContainer>
       </Section>
 
       {registrations.length > 0 && (

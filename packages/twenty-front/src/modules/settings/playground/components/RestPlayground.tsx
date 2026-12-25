@@ -100,6 +100,7 @@ export const RestPlayground = ({ onError, schema }: RestPlaygroundProps) => {
               hideClientButton: true,
               hideDarkModeToggle: true,
               hideModels: schema === 'metadata',
+              withDefaultFonts: false,
               pathRouting: {
                 basePath: getSettingsPath(SettingsPath.RestPlayground, {
                   schema,

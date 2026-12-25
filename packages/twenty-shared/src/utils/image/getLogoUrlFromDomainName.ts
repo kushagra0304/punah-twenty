@@ -5,10 +5,7 @@ export const sanitizeURL = (link: string | null | undefined) => {
 };
 
 export const getLogoUrlFromDomainName = (
-  domainName?: string,
+  _domainName?: string,
 ): string | undefined => {
-  const sanitizedDomain = sanitizeURL(domainName);
-  return sanitizedDomain
-    ? `https://twenty-icons.com/${sanitizedDomain}`
-    : undefined;
+  return undefined;
 };

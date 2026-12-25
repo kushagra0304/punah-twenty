@@ -48,8 +48,7 @@ export const prefillPeople = async (
         nameLastName: 'Chesky',
         city: 'San Francisco',
         emailsPrimaryEmail: 'chesky@airbnb.com',
-        avatarUrl:
-          'https://twentyhq.github.io/placeholder-images/founders/brian-chesky.jpg',
+        avatarUrl: null,
         position: 1,
         createdBySource: FieldActorSource.SYSTEM,
         createdByWorkspaceMemberId: null,
@@ -67,8 +66,7 @@ export const prefillPeople = async (
         nameLastName: 'Amodei',
         city: 'San Francisco',
         emailsPrimaryEmail: 'amodei@anthropic.com',
-        avatarUrl:
-          'https://twentyhq.github.io/placeholder-images/founders/dario-amodei.jpg',
+        avatarUrl: null,
         position: 2,
         createdBySource: FieldActorSource.SYSTEM,
         createdByWorkspaceMemberId: null,
@@ -86,8 +84,7 @@ export const prefillPeople = async (
         nameLastName: 'Collison',
         city: 'San Francisco',
         emailsPrimaryEmail: 'collison@stripe.com',
-        avatarUrl:
-          'https://twentyhq.github.io/placeholder-images/founders/patrick-collison.jpg',
+        avatarUrl: null,
         position: 3,
         createdBySource: FieldActorSource.SYSTEM,
         createdByWorkspaceMemberId: null,
@@ -105,8 +102,7 @@ export const prefillPeople = async (
         nameLastName: 'Field',
         city: 'San Francisco',
         emailsPrimaryEmail: 'field@figma.com',
-        avatarUrl:
-          'https://twentyhq.github.io/placeholder-images/founders/dylan-field.jpg',
+        avatarUrl: null,
         position: 4,
         createdBySource: FieldActorSource.SYSTEM,
         createdByWorkspaceMemberId: null,
@@ -124,8 +120,7 @@ export const prefillPeople = async (
         nameLastName: 'Zhao',
         city: 'San Francisco',
         emailsPrimaryEmail: 'zhao@notion.com',
-        avatarUrl:
-          'https://twentyhq.github.io/placeholder-images/founders/ivan-zhao.jpg',
+        avatarUrl: null,
         position: 5,
         createdBySource: FieldActorSource.SYSTEM,
         createdByWorkspaceMemberId: null,

@@ -29,7 +29,12 @@ export const RawLink = ({
 }: RawLinkProps) => (
   <div>
     <StyledClickable className={className}>
-      <ReactLink target="_blank" onClick={onClick} to={href}>
+      <ReactLink
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={onClick}
+        to={href}
+      >
         {children}
       </ReactLink>
     </StyledClickable>

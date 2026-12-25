@@ -1,6 +1,5 @@
 import { Trans } from '@lingui/react';
 import { BaseEmail } from 'src/components/BaseEmail';
-import { CallToAction } from 'src/components/CallToAction';
 import { MainText } from 'src/components/MainText';
 import { Title } from 'src/components/Title';
 import { createI18nInstance } from 'src/utils/i18n.utils';
@@ -51,16 +50,10 @@ export const WarnSuspendedWorkspaceEmail = ({
         <br />
         <br />
         <Trans
-          id="If you wish to continue using Twenty, please update your subscription within the next {remainingDays} {dayOrDays}."
+          id="If you wish to continue using CRM, please update your subscription within the next {remainingDays} {dayOrDays}."
           values={{ remainingDays, dayOrDays }}
         />
       </MainText>
-      <br />
-      <CallToAction
-        href="https://app.twenty.com/settings/billing"
-        value={i18n._('Update your subscription')}
-      />
-      <br />
       <br />
     </BaseEmail>
   );

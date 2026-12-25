@@ -90,6 +90,8 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,prefix=sha-,format=short
             type=ref,event=tag
+          labels: |
+            org.opencontainers.image.description=Self-hosted CRM
 
       - name: Build and push Twenty image
         uses: docker/build-push-action@v6
@@ -102,6 +104,6 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            APP_VERSION=2.9.0-punah.${{ github.sha }}
+            APP_VERSION=2.9.0
           cache-from: type=gha
           cache-to: type=gha,mode=max

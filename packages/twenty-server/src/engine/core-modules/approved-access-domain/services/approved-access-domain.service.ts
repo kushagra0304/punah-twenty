@@ -111,7 +111,8 @@ export class ApprovedAccessDomainService {
         firstName: sender.name.firstName,
         lastName: sender.name.lastName,
       },
-      serverUrl: this.twentyConfigService.get('SERVER_URL'),
+      serverUrl: this.workspaceDomainsService.buildWorkspaceURL({ workspace })
+        .origin,
       locale: sender.locale,
     });
     const html = await render(emailTemplate);
@@ -120,7 +121,7 @@ export class ApprovedAccessDomainService {
     });
 
     await this.emailService.send({
-      from: `${sender.name.firstName} ${sender.name.lastName} (via Twenty) <${this.twentyConfigService.get('EMAIL_FROM_ADDRESS')}>`,
+      from: `${sender.name.firstName} ${sender.name.lastName} <${this.twentyConfigService.get('EMAIL_FROM_ADDRESS')}>`,
       to,
       subject: 'Approve your access domain',
       text,

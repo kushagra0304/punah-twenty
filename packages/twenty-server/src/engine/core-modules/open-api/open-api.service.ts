@@ -94,11 +94,31 @@ export class OpenApiService {
     };
   }
 
-  async generateCoreSchema(request: Request): Promise<OpenAPIV3_1.Document> {
-    const baseUrl = getServerUrl({
+  private resolveBaseUrl(request: Request): string {
+    const forwardedHost = request.headers['x-forwarded-host'];
+    const rawHost = Array.isArray(forwardedHost)
+      ? forwardedHost[0]
+      : (forwardedHost ?? request.get('host'));
+    const requestHost = rawHost?.split(',')[0]?.trim();
+
+    if (this.twentyConfigService.get('PUNAH_SHARED_HOST_MODE') && requestHost) {
+      const forwardedProto = request.headers['x-forwarded-proto'];
+      const rawProto = Array.isArray(forwardedProto)
+        ? forwardedProto[0]
+        : (forwardedProto ?? request.protocol);
+      const proto = rawProto?.split(',')[0]?.trim() || 'https';
+
+      return `${proto}://${requestHost}`;
+    }
+
+    return getServerUrl({
       serverUrlEnv: this.twentyConfigService.get('SERVER_URL'),
       serverUrlFallback: `${request.protocol}://${request.get('host')}`,
     });
+  }
+
+  async generateCoreSchema(request: Request): Promise<OpenAPIV3_1.Document> {
+    const baseUrl = this.resolveBaseUrl(request);
 
     const schema = baseSchema('core', baseUrl);
 
@@ -253,10 +273,7 @@ export class OpenApiService {
   async generateMetaDataSchema(
     request: Request,
   ): Promise<OpenAPIV3_1.Document> {
-    const baseUrl = getServerUrl({
-      serverUrlEnv: this.twentyConfigService.get('SERVER_URL'),
-      serverUrlFallback: `${request.protocol}://${request.get('host')}`,
-    });
+    const baseUrl = this.resolveBaseUrl(request);
 
     const schema = baseSchema('metadata', baseUrl);
 

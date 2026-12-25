@@ -99,14 +99,14 @@ export const EmailVerificationSent = ({
     const gmailUrl = email
       ? `https://mail.google.com/mail/u/${email}/`
       : 'https://mail.google.com/';
-    window.open(gmailUrl, '_blank');
+    window.open(gmailUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleOpenOutlook = () => {
     const outlookUrl = email
       ? `https://outlook.live.com/mail/${email}/`
       : 'https://outlook.live.com/';
-    window.open(outlookUrl, '_blank');
+    window.open(outlookUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleChangeEmail = () => {
