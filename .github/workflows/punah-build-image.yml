@@ -100,7 +100,7 @@ jobs:
           file: ./packages/twenty-docker/twenty/Dockerfile
           target: twenty
           platforms: linux/amd64
-          push: true
+          outputs: type=registry,compression=zstd,force-compression=true,push=true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
