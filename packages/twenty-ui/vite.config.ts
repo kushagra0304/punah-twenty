@@ -141,22 +141,18 @@ export default defineConfig(({ command }) => {
             format: 'es',
             entryFileNames: (chunk) => entryFileNames(chunk, 'mjs'),
           },
-          ...(!isDockerBuild
-            ? [
-                {
-                  assetFileNames: 'style.css',
-                  format: 'cjs' as const,
-                  globals: {
-                    react: 'React',
-                    'react-dom': 'ReactDOM',
-                  },
-                  interop: 'auto' as const,
-                  esModule: true,
-                  exports: 'named' as const,
-                  entryFileNames: (chunk: any) => entryFileNames(chunk, 'cjs'),
-                },
-              ]
-            : []),
+          {
+            assetFileNames: 'style.css',
+            format: 'cjs',
+            globals: {
+              react: 'React',
+              'react-dom': 'ReactDOM',
+            },
+            interop: 'auto',
+            esModule: true,
+            exports: 'named',
+            entryFileNames: (chunk) => entryFileNames(chunk, 'cjs'),
+          },
         ],
       },
     },
