@@ -19,8 +19,9 @@ RUN chmod +x /app/entrypoint.sh && \
              /app/packages/twenty-server/.local-storage \
              /app/packages/twenty-shared \
              /app/packages/twenty-emails \
-             /app/packages/twenty-client-sdk && \
-    chown -R 1000:1000 /app
+             /app/packages/twenty-client-sdk \
+             /home/node/.yarn/berry/cache && \
+    chown -R 1000:1000 /app /home/node/.yarn
 
 
 # ===========================================================================
