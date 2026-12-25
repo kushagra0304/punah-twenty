@@ -16,7 +16,7 @@ Clean-room **AGPLv3** integration of **Twenty CRM** (pinned to upstream `v2.9.0`
   - **Business Owner:** verified with `mode: "user"` + `credentialVersion` (owner password reset revokes only the owner's sessions).
   - **Invited Sales Reps:** verified with `mode: "workspace_owner"` against `workspace.punahOwnerUserId` (disabling/expiring the business's subscription or reseller locks out the owner **and all invited reps** within ≤45s, while owner password resets leave reps unaffected).
 
-## Punah Touchpoints (Everything Else Is Untouched Upstream `v2.9.0`)
+## Punah Touchpoints (SSO, White-Label & Customizations)
 
 - **Core migration & entities:**
   - [1776000000000-add-punah-sso-fields.ts](packages/twenty-server/src/database/typeorm/core/migrations/common/1776000000000-add-punah-sso-fields.ts)
@@ -36,7 +36,7 @@ Clean-room **AGPLv3** integration of **Twenty CRM** (pinned to upstream `v2.9.0`
   - States, types & JWT helper: `isPunahSharedHostModeState.ts`, `punahHostBrandingState.ts`, [ClientConfig.ts](packages/twenty-front/src/modules/client-config/types/ClientConfig.ts), `isWorkspaceAccessToken.ts` (checks `exp`), `useClientConfig.ts` (fetches host branding in parallel with `/client-config`).
   - Shared-host domain hooks: `useIsCurrentLocationOnAWorkspace.ts`, `useIsCurrentLocationOnDefaultDomain.ts`, `useGetPublicWorkspaceDataByDomain.ts`, `useRedirectToDefaultDomain.ts`, `useLastAuthenticatedWorkspaceDomain.ts`, `WorkspaceProviderEffect.tsx`, `useAuth.ts`.
   - White-label UI: `index.html`, `PageTitle.tsx`, `SignInUp.tsx`, `SignInUpGlobalScopeForm.tsx` (**Sign in via App Portal**), `NavigationDrawerOtherSection.tsx` (**Back to apps**), `useSettingsNavigationItems.tsx`.
-- **Upstream build fix:** Bumped unpublished `node-ical@0.20.1` → `0.21.0` in `packages/twenty-server/package.json` & `yarn.lock` (matching upstream Twenty).
+- **Upstream build & metadata fixes:** Bumped unpublished `node-ical@0.20.1` → `0.21.0` in `packages/twenty-server/package.json` & `yarn.lock` (matching upstream Twenty), and set neutral `"description": "Self-hosted CRM"` in root `package.json`.
 
 ## Privacy & Zero-Phone-Home Hardening
 
@@ -45,12 +45,20 @@ Clean-room **AGPLv3** integration of **Twenty CRM** (pinned to upstream `v2.9.0`
 - **Background Crons Disabled:** Background npm version-check and enterprise API crons are disabled (`ENTERPRISE_API_URL=""`).
 - **Email Hardening:** Outbound email tracking pixels and upstream branding are removed, with neutral default sender name (`EMAIL_FROM_NAME=CRM`).
 - **Self-Hosted Assets:** Fonts and Monaco editor assets (`/monaco/vs`) are bundled locally instead of loaded from third-party CDNs; dev `mockServiceWorker.js` is stripped from production builds.
-- **Document Previews:** External Microsoft Office online document preview embeds are removed.
+- **Third-Party Integrations & Headers Removed:** Removed `Sentry.init`, `OTLPMetricExporter`, FrontChat, captcha script loader, Vimeo embeds, Cal.com embed, `models.dev` fetch, `AutoTypings` (`unpkg.com`), ungated Google Maps, and Microsoft Office online document previews in `DocumentViewer`; disabled `x-powered-by` in [main.ts](packages/twenty-server/src/main.ts); replaced `manifest.json`, `robots.txt`, and favicon/branding (`crm-icon.svg`).
+- **Default Dashboard & Iframe Hardening:** Removed the default `Stock market (Iframe)` (TradingView) demo widget from [compute-my-first-dashboard-widgets.util.ts](packages/twenty-server/src/engine/workspace-manager/twenty-standard-application/utils/page-layout-widget/compute-my-first-dashboard-widgets.util.ts). [IframeWidget.tsx](packages/twenty-front/src/modules/page-layout/widgets/iframe/components/IframeWidget.tsx) sets `referrerPolicy="no-referrer"`, while user-added HTTPS iframe widgets remain allowed via Caddy CSP `frame-src 'self' https:`.
 - **Host-Scoped Client Config:** `/client-config` responses are scoped to the requesting host and omit unnecessary upstream metadata; server `*.js.map` source maps are stripped from the build output.
 - **Build Telemetry & Neutral Metadata:** Yarn telemetry is disabled in `.yarnrc.yml` (`enableTelemetry: false`) and Docker build stages (`YARN_ENABLE_TELEMETRY=0 NX_DAEMON=false NX_NO_CLOUD=true`). CI builds with neutral `APP_VERSION=2.9.0` and neutral OCI image description (`Self-hosted CRM`).
 - **Network Egress Lock-Down:** Production Caddy and Docker Compose `extra_hosts` lock down remaining upstream domains at the network layer (see `../punah/docs/deployment.md`).
 
 ## Build & Deployment
 
-- **CI/CD:** Pushing to `main` runs a 4-job parallel pipeline (`clean-room-check` || `build-front` || `build-server` → `assemble-and-push`) in [.github/workflows/punah-build-image.yml](.github/workflows/punah-build-image.yml). Host Ubuntu jobs build `twenty-front` and `twenty-server` with cached Yarn 4 global zip/node_modules/dist layers, then `assemble-and-push` builds the thin Alpine runtime target `--target twenty-prebuilt` (production `node_modules` installed directly as `USER 1000:1000`, Docker cache stored on GHCR `:buildcache` with `mode=min,compression=zstd,compression-level=1`). Standalone `--target twenty` / `--target twenty-server` remain available for local Docker-only builds. Doc-only (`**.md`) pushes are skipped via `paths-ignore`.
+- **CI/CD:** Pushing to `main` runs a 4-job parallel pipeline (`clean-room-check` || `build-front` || `build-server` → `assemble-and-push`) in [.github/workflows/punah-build-image.yml](.github/workflows/punah-build-image.yml), with `concurrency` cancelling stale `main` runs (never tags). Host Ubuntu jobs compute deterministic pre-mutation SHA-256 `actions/cache@v4` keys (excluding tests/stories/mocks) and hand off `tar --zstd` artifacts (`retention-days: 1`, `compression-level: 0`). `assemble-and-push` builds the thin Alpine target `--target twenty-prebuilt` (`USER 1000:1000`, Docker cache on GHCR `:buildcache` with `mode=min,compression=zstd,compression-level=1,image-manifest=true,oci-mediatypes=true`). Verified wall times on free `ubuntu-latest`: **`~1m 44s`** server-only, **`~3m 05s`** front-only, **`~4m 51s`** dep change, **`0s`** doc-only (`paths-ignore: ['**.md']`). Standalone `--target twenty` / `--target twenty-server` remain available for local Docker-only builds.
 - **Production rollout (AWS EC2 `ap-south-1` `i-0101e9d3fd9010b1c`):** See `../punah/docs/deployment.md` for EC2 stack, Caddy `on_demand_tls`, `tls-ask.py`, env vars, and backup cron.
+
+### Build & Runtime Invariants (Do Not Break)
+
+- **English-only (`en`) localization:** All 3 `lingui.config.ts` files (`twenty-front`, `twenty-server`, `twenty-emails`), runtime loaders (`dynamicActivate.ts`, `i18n.service.ts`, `i18n.utils.ts`), and `twenty-emails/vite.config.ts` are pinned to `en` only (no `twenty-shared/translations` import in `lingui.config.ts`). Keep `lingui extract` + `compile` in builds so new UI strings never render as hashed IDs.
+- **`@wyw-in-js` (Linaria) build constraints:** `packages/twenty-ui/vite.config.ts` skips `dts`, `checker`, and `reportCompressedSize` when `DOCKER_BUILD=1`, **but `format: 'cjs'` must stay enabled** (`@wyw-in-js` evaluates `twenty-ui` via Node `require()`). `packages/twenty-front/vite.config.ts` sets `reportCompressedSize: false`, **but `vite-tsconfig-paths` must stay enabled** for `@wyw-in-js` Babel resolution.
+- **Node & Yarn pinning:** Node `24.15.0` (matches `node:24.15.0-alpine3.23` and `yarn.config.cjs` `^24.5.0`) + vendored Yarn `4.13.0` (`enableScripts: false`, `YARN_ENABLE_GLOBAL_CACHE=true` + step-level `YARN_GLOBAL_FOLDER`). Do not flip `YARN_ENABLE_GLOBAL_CACHE=false` (changes global zip filenames).
+- **Alpine runtime permissions:** `server-prod-deps` runs `yarn workspaces focus --production` as `USER 1000:1000`; `/app`, `/app/.yarn`, `/app/packages/twenty-*`, and `/home/node/.yarn/berry/cache` must be owned by `1000:1000` beforehand, and `dist/front` must be copied with `--chown=1000:1000` so `generateFrontConfig()` can rewrite `index.html` at startup.
