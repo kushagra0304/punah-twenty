@@ -1,5 +1,6 @@
 {
   "private": true,
+  "description": "Self-hosted CRM",
   "devDependencies": {
     "@nx/jest": "22.5.4",
     "@nx/js": "22.5.4",
