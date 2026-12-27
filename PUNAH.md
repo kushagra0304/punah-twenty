@@ -54,7 +54,7 @@ Clean-room **AGPLv3** integration of **Twenty CRM** (pinned to upstream `v2.9.0`
 ## Build & Deployment
 
 - **CI/CD:** Pushing to `main` runs a 4-job parallel pipeline (`clean-room-check` || `build-front` || `build-server` → `assemble-and-push`) in [.github/workflows/punah-build-image.yml](.github/workflows/punah-build-image.yml), with `concurrency` cancelling stale `main` runs (never tags). Host Ubuntu jobs compute deterministic pre-mutation SHA-256 `actions/cache@v4` keys (excluding tests/stories/mocks) and hand off `tar --zstd` artifacts (`retention-days: 1`, `compression-level: 0`). `assemble-and-push` builds the thin Alpine target `--target twenty-prebuilt` (`USER 1000:1000`, Docker cache on GHCR `:buildcache` with `mode=min,compression=zstd,compression-level=1,image-manifest=true,oci-mediatypes=true`). Verified wall times on free `ubuntu-latest`: **`~1m 44s`** server-only, **`~3m 05s`** front-only, **`~4m 51s`** dep change, **`0s`** doc-only (`paths-ignore: ['**.md']`). Standalone `--target twenty` / `--target twenty-server` remain available for local Docker-only builds.
-- **Production rollout (AWS EC2 `ap-south-1` `i-0101e9d3fd9010b1c`):** See `../punah/docs/deployment.md` for EC2 stack, Caddy `on_demand_tls`, `tls-ask.py`, env vars, and backup cron.
+- **Production rollout (AWS EC2 `ap-south-1` — decommissioned 2026-12-27):** EC2 `i-0101e9d3fd9010b1c`, its 30 GB `gp3` volume, and Elastic IP `52.66.43.61` were permanently deleted/released to preserve AWS credits (`$0.00/mo`). GHCR image (`:latest` / `:buildcache`) remains intact for rebuilding. See `../punah/docs/deployment.md` for EC2 stack, Caddy `on_demand_tls`, `tls-ask.py`, env vars, and backup cron.
 
 ### Build & Runtime Invariants (Do Not Break)
 
